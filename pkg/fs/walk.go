@@ -4,6 +4,7 @@
 package fs
 
 import (
+	stdpath "path"
 	"path/filepath"
 	"strings"
 )
@@ -46,4 +47,25 @@ func NormalizePath(path string, isDir bool) string {
 		slash += "/"
 	}
 	return slash
+}
+
+// NormalizeRootRelPath converts a project-root-relative path into Black's
+// normalized POSIX representation: always forward-slash separated, cleaned,
+// starting with a single leading "/", and ending with "/" when isDir is true.
+func NormalizeRootRelPath(rel string, isDir bool) string {
+	if rel == "" {
+		return "/"
+	}
+	slash := strings.ReplaceAll(rel, "\\", "/")
+	clean := stdpath.Clean(slash)
+	if clean == "." || clean == "" || clean == "/" {
+		return "/"
+	}
+	if !strings.HasPrefix(clean, "/") {
+		clean = "/" + clean
+	}
+	if isDir && !strings.HasSuffix(clean, "/") {
+		clean += "/"
+	}
+	return clean
 }

@@ -208,3 +208,69 @@ func TestDefaultExcludePattern(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeRootRelPath(t *testing.T) {
+	tests := []struct {
+		name  string
+		rel   string
+		isDir bool
+		want  string
+	}{
+		{name: "empty file", rel: "", isDir: false, want: "/"},
+		{name: "empty dir", rel: "", isDir: true, want: "/"},
+		{name: "dot file", rel: ".", isDir: false, want: "/"},
+		{name: "dot dir", rel: ".", isDir: true, want: "/"},
+		{name: "root slash", rel: "/", isDir: true, want: "/"},
+		{
+			name:  "relative file",
+			rel:   "src/main.dml",
+			isDir: false,
+			want:  "/src/main.dml",
+		},
+		{
+			name:  "relative dir",
+			rel:   "src/gen",
+			isDir: true,
+			want:  "/src/gen/",
+		},
+		{
+			name:  "already leading slash dir",
+			rel:   "/src/gen",
+			isDir: true,
+			want:  "/src/gen/",
+		},
+		{
+			name:  "backslash file",
+			rel:   `src\gen\a.dml`,
+			isDir: false,
+			want:  "/src/gen/a.dml",
+		},
+		{
+			name:  "backslash dir",
+			rel:   `src\gen`,
+			isDir: true,
+			want:  "/src/gen/",
+		},
+		{
+			name:  "dotdot collapse",
+			rel:   "other/../src/gen/g.dml",
+			isDir: false,
+			want:  "/src/gen/g.dml",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := fs.NormalizeRootRelPath(tt.rel, tt.isDir)
+			if got != tt.want {
+				t.Errorf(
+					"NormalizeRootRelPath(%q, %v) = %q, want %q",
+					tt.rel,
+					tt.isDir,
+					got,
+					tt.want,
+				)
+			}
+		})
+	}
+}

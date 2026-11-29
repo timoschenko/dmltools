@@ -210,11 +210,11 @@ func (r *deviceResolver) shouldFollow(targetPath string, isRoot bool) bool {
 	r.visited[evalPath] = struct{}{}
 
 	if isRoot {
-		if r.finder.Filter().IsForceExcluded(displayPath) ||
-			(evalPath != absPath && r.finder.Filter().IsForceExcluded(evalPath)) {
-			return false
+		filter := r.finder.Filter()
+		if rel, under := r.relUnderBoundary(evalPath); under {
+			return !filter.IsForceExcluded(rel, false)
 		}
-		return true
+		return !r.finder.IsForceExcludedPath(displayPath)
 	}
 
 	inBoundary := r.cache.IsWithinBoundary(r.boundaryRoot, absPath)
@@ -222,16 +222,15 @@ func (r *deviceResolver) shouldFollow(targetPath string, isRoot bool) bool {
 		if !r.includeSet {
 			return false
 		}
-		if !r.finder.Filter().IsIncluded(displayPath, absPath) &&
-			(evalPath == absPath || !r.finder.Filter().IsIncluded(evalPath, evalPath)) {
+		if !r.finder.Filter().IsIncluded(absPath) &&
+			(evalPath == absPath || !r.finder.Filter().IsIncluded(evalPath)) {
 			return false
 		}
 	}
 
-	if filterName := r.finder.Filter().MatchExclude(
-		displayPath,
+	if filterName := r.matchExcludeWithAncestors(
 		absPath,
-		false,
+		evalPath,
 	); filterName != "" {
 		return false
 	}
@@ -242,6 +241,44 @@ func (r *deviceResolver) shouldFollow(targetPath string, isRoot bool) bool {
 	}
 
 	return true
+}
+
+func (r *deviceResolver) relUnderBoundary(evalPath string) (string, bool) {
+	rel, err := filepath.Rel(r.boundaryRoot, evalPath)
+	if err != nil {
+		return "", false
+	}
+	if rel == "." || rel == ".." ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
+		filepath.IsAbs(rel) {
+		return "", false
+	}
+	return rel, true
+}
+
+func (r *deviceResolver) matchExcludeWithAncestors(
+	absPath, evalPath string,
+) string {
+	filter := r.finder.Filter()
+	rel, underBoundary := r.relUnderBoundary(evalPath)
+	if underBoundary {
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		for i := range len(parts) - 1 {
+			subRel := strings.Join(parts[:i+1], "/")
+			if name := filter.MatchExclude(subRel, true); name != "" {
+				return name
+			}
+		}
+		return filter.MatchExclude(rel, false)
+	}
+
+	if name := filter.MatchExclude(absPath, false); name != "" {
+		return name
+	}
+	if evalPath != absPath {
+		return filter.MatchExclude(evalPath, false)
+	}
+	return ""
 }
 
 func collectDeviceFiles(

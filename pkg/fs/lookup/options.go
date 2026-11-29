@@ -6,7 +6,6 @@ package lookup
 import "time"
 
 type filterConfig struct {
-	fsys                 FileSystem
 	includePattern       string
 	excludePattern       string
 	extendExcludePattern string
@@ -46,9 +45,6 @@ func defaultConfig() config {
 	fsys := NewOSFileSystem()
 	clock := realClock{}
 	return config{
-		filterCfg: filterConfig{
-			fsys: fsys,
-		},
 		cacheCfg: cacheConfig{
 			fsys:             fsys,
 			clock:            clock,
@@ -233,7 +229,6 @@ func WithOnIgnore(cb IgnoreCallback) Option {
 func WithFileSystem(fsys FileSystem) Option {
 	return func(c *config) {
 		if fsys != nil {
-			c.filterCfg.fsys = fsys
 			c.cacheCfg.fsys = fsys
 		}
 	}

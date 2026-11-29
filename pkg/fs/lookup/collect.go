@@ -11,7 +11,8 @@ import (
 )
 
 type collectContext struct {
-	rootSrc          string
+	projectRoot      string
+	evalProjectRoot  string
 	boundaryRoot     string
 	evalBoundaryRoot string
 	startMeta        FileMeta
@@ -33,37 +34,60 @@ func (f *fileFinder) ignoreEnabled() bool {
 	return f.ignoreMatcher != nil && len(f.ignoreFiles) > 0
 }
 
+func (f *fileFinder) resolveSourceProjectRoot(
+	src string,
+	isDir bool,
+	sharedRoot string,
+	sharedEvalRoot string,
+) (string, string) {
+	if sharedRoot != "" {
+		return sharedRoot, sharedEvalRoot
+	}
+	root, err := f.ResolveProjectRoot([]string{src})
+	if err == nil && root != "" {
+		return root, f.cache.EvalBoundaryRoot(root)
+	}
+	absSrc := filepath.Clean(src)
+	if abs, absErr := f.cache.Abs(src); absErr == nil {
+		absSrc = filepath.Clean(abs)
+	}
+	fallback := absSrc
+	if !isDir {
+		fallback = filepath.Dir(absSrc)
+	}
+	return fallback, f.cache.EvalBoundaryRoot(fallback)
+}
+
 func (f *fileFinder) Collect(sources []string) ([]string, error) {
 	seen := make(map[string]bool)
 	var files []string
 
-	for _, src := range sources {
-		if f.filter.IsForceExcluded(src) {
-			isDir := false
-			if info, err := f.cache.Stat(src); err == nil &&
-				info.Mode.IsDir() {
-				isDir = true
-			}
-			f.notifyIgnore(filepath.Clean(src), isDir, FilterForceExclude)
-			continue
-		}
+	sharedRoot, _ := f.ResolveProjectRoot(sources)
+	sharedEvalRoot := ""
+	if sharedRoot != "" {
+		sharedEvalRoot = f.cache.EvalBoundaryRoot(sharedRoot)
+	}
 
+	for _, src := range sources {
 		info, err := f.cache.Stat(src)
 		if err != nil {
 			return nil, fmt.Errorf("reading file %s: %w", src, err)
 		}
 
+		srcRoot, evalSrcRoot := f.resolveSourceProjectRoot(
+			src,
+			info.Mode.IsDir(),
+			sharedRoot,
+			sharedEvalRoot,
+		)
+
 		if info.Mode.IsDir() {
 			cleanSrc := filepath.Clean(src)
-			if flt := f.filter.MatchExclude(src, src, true); flt != "" {
-				f.notifyIgnore(cleanSrc, true, flt)
-				continue
-			}
-
 			ctx := &collectContext{
-				rootSrc: src,
-				seen:    seen,
-				files:   &files,
+				projectRoot:     srcRoot,
+				evalProjectRoot: evalSrcRoot,
+				seen:            seen,
+				files:           &files,
 			}
 			var stack []IgnoreRuleSet
 			absSrc := cleanSrc
@@ -81,16 +105,6 @@ func (f *fileFinder) Collect(sources []string) ([]string, error) {
 				ctx.evalBoundaryRoot = igInfo.evalBoundaryRoot
 				ctx.startMeta = igInfo.startMeta
 				absSrc = igInfo.startDir
-				if len(stack) > 0 {
-					if igName := f.ignoreMatcher.Match(
-						stack,
-						absSrc,
-						true,
-					); igName != "" {
-						f.notifyIgnore(cleanSrc, true, igName)
-						continue
-					}
-				}
 			}
 
 			if err := f.walkCollectDir(
@@ -103,6 +117,15 @@ func (f *fileFinder) Collect(sources []string) ([]string, error) {
 				return nil, err
 			}
 		} else {
+			rel := f.bestEffortRelPath(srcRoot, evalSrcRoot, src)
+			if f.filter.IsForceExcluded(rel, false) {
+				f.notifyIgnore(
+					filepath.Clean(src),
+					false,
+					FilterForceExclude,
+				)
+				continue
+			}
 			cleanPath := filepath.Clean(src)
 			if !seen[cleanPath] {
 				seen[cleanPath] = true
@@ -177,17 +200,15 @@ func (f *fileFinder) initCollectIgnoreStack(
 
 func (f *fileFinder) loadDirIgnoreRules(
 	dir string,
-	boundaryRoot string,
+	_ string,
 	evalBoundaryRoot string,
 	startMeta FileMeta,
 ) ([]IgnoreRuleSet, error) {
-	found, skipErr := f.probeDir(
+	found, skipErr := f.probeDirUnfiltered(
 		dir,
-		boundaryRoot,
 		evalBoundaryRoot,
 		startMeta,
 		f.ignoreFiles,
-		false,
 	)
 	if skipErr != nil {
 		return nil, skipErr
@@ -252,27 +273,42 @@ func (f *fileFinder) walkCollectDir(
 	for _, d := range entries {
 		path := filepath.Join(currDir, d.Name())
 		absPath := filepath.Join(absCurrDir, d.Name())
-		rel, relErr := filepath.Rel(ctx.rootSrc, path)
-		if relErr != nil {
-			rel = path
-		}
 		cleanPath := filepath.Clean(path)
+		isDir := d.IsDir()
+		rel := f.bestEffortRelPath(
+			ctx.projectRoot,
+			ctx.evalProjectRoot,
+			absPath,
+		)
 
-		if d.IsDir() {
-			if flt := f.filter.MatchExclude(rel, path, true); flt != "" {
-				f.notifyIgnore(cleanPath, true, flt)
+		if f.ignoreMatcher != nil && len(activeStack) > 0 {
+			if igName := f.ignoreMatcher.Match(
+				activeStack,
+				absPath,
+				isDir,
+			); igName != "" {
+				f.notifyIgnore(cleanPath, isDir, igName)
 				continue
 			}
-			if f.ignoreMatcher != nil && len(activeStack) > 0 {
-				if igName := f.ignoreMatcher.Match(
-					activeStack,
-					absPath,
-					true,
-				); igName != "" {
-					f.notifyIgnore(cleanPath, true, igName)
-					continue
-				}
+		}
+
+		if flt := f.filter.MatchExclude(rel, isDir); flt != "" {
+			f.notifyIgnore(cleanPath, isDir, flt)
+			continue
+		}
+
+		if d.Type()&iofs.ModeSymlink != 0 {
+			targetInfo, statErr := f.cache.Stat(path)
+			if statErr != nil || targetInfo.Mode.IsDir() {
+				continue
 			}
+			if ctx.evalProjectRoot != "" &&
+				!f.cache.IsWithinBoundary(ctx.evalProjectRoot, absPath) {
+				continue
+			}
+		}
+
+		if isDir {
 			if err := f.walkCollectDir(
 				ctx,
 				path,
@@ -285,30 +321,7 @@ func (f *fileFinder) walkCollectDir(
 			continue
 		}
 
-		if d.Type()&iofs.ModeSymlink != 0 {
-			targetInfo, statErr := f.cache.Stat(path)
-			if statErr != nil || targetInfo.Mode.IsDir() {
-				continue
-			}
-		}
-
-		if flt := f.filter.MatchExclude(rel, path, false); flt != "" {
-			f.notifyIgnore(cleanPath, false, flt)
-			continue
-		}
-
-		if f.ignoreMatcher != nil && len(activeStack) > 0 {
-			if igName := f.ignoreMatcher.Match(
-				activeStack,
-				absPath,
-				false,
-			); igName != "" {
-				f.notifyIgnore(cleanPath, false, igName)
-				continue
-			}
-		}
-
-		if !f.filter.IsIncluded(rel, path) {
+		if !f.filter.IsIncluded(rel) {
 			f.notifyIgnore(cleanPath, false, FilterInclude)
 			continue
 		}

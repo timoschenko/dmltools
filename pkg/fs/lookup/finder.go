@@ -5,9 +5,12 @@ package lookup
 
 import (
 	"fmt"
+	iofs "io/fs"
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/timoschenko/dmltools/pkg/fs"
 )
 
 // Finder combines [Cache] and [Filter] to perform upward configuration
@@ -29,6 +32,16 @@ type Finder interface {
 	// Collect discovers, filters, deduplicates, and lexically sorts file paths
 	// from the provided source files and directories.
 	Collect(sources []string) ([]string, error)
+
+	// ResolveProjectRoot finds the project root for the provided sources by
+	// locating their deepest common parent and walking upward to the active
+	// VCS/boundary root (matching Black's find_project_root). Returns "" if
+	// sources share no common parent (e.g., different Windows drives).
+	ResolveProjectRoot(sources []string) (string, error)
+
+	// IsForceExcludedPath reports whether path matches --force-exclude either
+	// as a raw normalized path or relative to its resolved project root.
+	IsForceExcludedPath(path string) bool
 
 	// MatchIgnore evaluates configured ignore files (.gitignore, .ignore) for
 	// path within its resolved boundary, returning the matching ignore file
@@ -127,12 +140,17 @@ func (f *fileFinder) FindChain(
 		return nil, err
 	}
 
+	dirs, boundary, resolvedMeta, err := f.cache.ResolveDirChain(
+		startDir,
+		startMeta,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	if isFile {
-		if flt := f.filter.MatchExclude(
-			startPath,
-			absStart,
-			false,
-		); flt != "" {
+		relStart := relPathForFilter(boundary.RootDir, absStart)
+		if flt := f.filter.MatchExclude(relStart, false); flt != "" {
 			_ = f.cache.HandleSkip(
 				absStart,
 				SkipExcluded,
@@ -140,14 +158,6 @@ func (f *fileFinder) FindChain(
 			)
 			return nil, nil
 		}
-	}
-
-	dirs, boundary, resolvedMeta, err := f.cache.ResolveDirChain(
-		startDir,
-		startMeta,
-	)
-	if err != nil {
-		return nil, err
 	}
 
 	evalBoundaryRoot := f.cache.EvalBoundaryRoot(boundary.RootDir)
@@ -182,12 +192,17 @@ func (f *fileFinder) FindNearest(
 		return DiscoveredFile{}, false, err
 	}
 
+	dirs, boundary, resolvedMeta, err := f.cache.ResolveDirChain(
+		startDir,
+		startMeta,
+	)
+	if err != nil {
+		return DiscoveredFile{}, false, err
+	}
+
 	if isFile {
-		if flt := f.filter.MatchExclude(
-			startPath,
-			absStart,
-			false,
-		); flt != "" {
+		relStart := relPathForFilter(boundary.RootDir, absStart)
+		if flt := f.filter.MatchExclude(relStart, false); flt != "" {
 			_ = f.cache.HandleSkip(
 				absStart,
 				SkipExcluded,
@@ -195,14 +210,6 @@ func (f *fileFinder) FindNearest(
 			)
 			return DiscoveredFile{}, false, nil
 		}
-	}
-
-	dirs, boundary, resolvedMeta, err := f.cache.ResolveDirChain(
-		startDir,
-		startMeta,
-	)
-	if err != nil {
-		return DiscoveredFile{}, false, err
 	}
 
 	evalBoundaryRoot := f.cache.EvalBoundaryRoot(boundary.RootDir)
@@ -236,7 +243,7 @@ func (f *fileFinder) probeDir(
 	stopOnFirst bool,
 ) ([]DiscoveredFile, error) {
 	relDir := relPathForFilter(boundaryRoot, dir)
-	if flt := f.filter.MatchExclude(relDir, dir, true); flt != "" {
+	if flt := f.filter.MatchExclude(relDir, true); flt != "" {
 		_ = f.cache.HandleSkip(
 			dir,
 			SkipExcluded,
@@ -257,11 +264,7 @@ func (f *fileFinder) probeDir(
 		}
 		candidatePath := filepath.Join(dir, name)
 		relFile := relPathForFilter(boundaryRoot, candidatePath)
-		if flt := f.filter.MatchExclude(
-			relFile,
-			candidatePath,
-			false,
-		); flt != "" {
+		if flt := f.filter.MatchExclude(relFile, false); flt != "" {
 			_ = f.cache.HandleSkip(
 				candidatePath,
 				SkipExcluded,
@@ -290,25 +293,59 @@ func (f *fileFinder) probeDir(
 	return results, nil
 }
 
+func (f *fileFinder) probeDirUnfiltered(
+	dir string,
+	evalBoundaryRoot string,
+	startMeta FileMeta,
+	names []string,
+) ([]DiscoveredFile, error) {
+	candidates := uniqueNonEmpty(names)
+	var results []DiscoveredFile
+	for _, name := range candidates {
+		candidatePath := filepath.Join(dir, name)
+		df, ok, skipErr := f.cache.ProbeCandidate(
+			dir,
+			name,
+			candidatePath,
+			evalBoundaryRoot,
+			startMeta,
+		)
+		if skipErr != nil {
+			return nil, skipErr
+		}
+		if ok {
+			results = append(results, df)
+		}
+	}
+	return results, nil
+}
+
+func uniqueNonEmpty(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for _, n := range names {
+		if n == "" {
+			continue
+		}
+		if _, ok := seen[n]; ok {
+			continue
+		}
+		seen[n] = struct{}{}
+		out = append(out, n)
+	}
+	return out
+}
+
 func (f *fileFinder) candidatesForDir(
 	dir string,
 	boundaryRoot string,
 	names []string,
 ) ([]string, error) {
 	if len(names) > 0 {
-		out := make([]string, 0, len(names))
-		seen := make(map[string]struct{}, len(names))
-		for _, n := range names {
-			if n == "" {
-				continue
-			}
-			if _, ok := seen[n]; ok {
-				continue
-			}
-			seen[n] = struct{}{}
-			out = append(out, n)
-		}
-		return out, nil
+		return uniqueNonEmpty(names), nil
 	}
 	if !f.filter.HasInclude() {
 		return nil, nil
@@ -326,7 +363,7 @@ func (f *fileFinder) candidatesForDir(
 		}
 		full := filepath.Join(dir, de.Name())
 		rel := relPathForFilter(boundaryRoot, full)
-		if f.filter.IsIncluded(rel, full) {
+		if f.filter.IsIncluded(rel) {
 			matched = append(matched, de.Name())
 		}
 	}
@@ -335,9 +372,148 @@ func (f *fileFinder) candidatesForDir(
 
 func relPathForFilter(boundaryRoot, fullPath string) string {
 	if rel, err := filepath.Rel(boundaryRoot, fullPath); err == nil {
-		if rel != "." {
+		if rel == "." {
+			return ""
+		}
+		return rel
+	}
+	return fullPath
+}
+
+func (f *fileFinder) ResolveProjectRoot(sources []string) (string, error) {
+	if len(sources) == 0 {
+		sources = []string{"."}
+	}
+
+	baseDirs := make([]string, 0, len(sources))
+	for _, src := range sources {
+		abs, err := f.cache.Abs(src)
+		if err != nil {
+			return "", err
+		}
+		resolved := f.resolveBestEffortEvalPath(filepath.Clean(abs))
+		if info, statErr := f.cache.Stat(resolved); statErr == nil &&
+			info.Mode.IsDir() {
+			baseDirs = append(baseDirs, resolved)
+		} else {
+			baseDirs = append(baseDirs, filepath.Dir(resolved))
+		}
+	}
+
+	commonBase, ok := commonParentDir(baseDirs)
+	if !ok {
+		return "", nil
+	}
+
+	existingBase := f.nearestExistingDir(commonBase)
+	boundary, err := f.cache.ResolveBoundary(existingBase)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(boundary.RootDir), nil
+}
+
+func (f *fileFinder) nearestExistingDir(dir string) string {
+	cur := filepath.Clean(dir)
+	for {
+		if info, err := f.cache.Stat(cur); err == nil && info.Mode.IsDir() {
+			return cur
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return cur
+		}
+		cur = parent
+	}
+}
+
+func commonParentDir(dirs []string) (string, bool) {
+	if len(dirs) == 0 {
+		return "", false
+	}
+	common := filepath.Clean(dirs[0])
+	for _, d := range dirs[1:] {
+		cleanD := filepath.Clean(d)
+		for !isWithinBoundary(common, cleanD) {
+			parent := filepath.Dir(common)
+			if parent == common {
+				return "", false
+			}
+			common = parent
+		}
+	}
+	return common, true
+}
+
+func (f *fileFinder) bestEffortRelPath(
+	projectRoot string,
+	evalProjectRoot string,
+	targetPath string,
+) string {
+	absTarget := filepath.Clean(targetPath)
+	if !filepath.IsAbs(absTarget) {
+		if abs, err := f.cache.Abs(targetPath); err == nil {
+			absTarget = filepath.Clean(abs)
+		}
+	}
+
+	cleanRoot := filepath.Clean(projectRoot)
+	if absTarget == cleanRoot {
+		return ""
+	}
+	if rel, ok := relUnderBaseDir(cleanRoot, absTarget); ok {
+		return rel
+	}
+
+	if evalProjectRoot != "" {
+		evalTarget := f.resolveBestEffortEvalPath(absTarget)
+		if evalTarget == evalProjectRoot {
+			return ""
+		}
+		if rel, ok := relUnderBaseDir(evalProjectRoot, evalTarget); ok {
 			return rel
 		}
 	}
-	return fullPath
+
+	return fs.NormalizePath(absTarget, false)
+}
+
+func (f *fileFinder) resolveBestEffortEvalPath(absTarget string) string {
+	cur := filepath.Clean(absTarget)
+	var tail []string
+	for {
+		evalCur := f.cache.EvalBoundaryRoot(cur)
+		if evalCur != cur {
+			for _, part := range slices.Backward(tail) {
+				evalCur = filepath.Join(evalCur, part)
+			}
+			return filepath.Clean(evalCur)
+		}
+		if meta, err := f.cache.Lstat(cur); err == nil &&
+			meta.Mode&iofs.ModeSymlink == 0 {
+			return filepath.Clean(absTarget)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Clean(absTarget)
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
+}
+
+func (f *fileFinder) IsForceExcludedPath(path string) bool {
+	if path == "" {
+		return false
+	}
+	if f.filter.IsForceExcludedRaw(path) {
+		return true
+	}
+	root, err := f.ResolveProjectRoot([]string{path})
+	if err != nil || root == "" {
+		return f.filter.IsForceExcluded(path, false)
+	}
+	evalRoot := f.cache.EvalBoundaryRoot(root)
+	rel := f.bestEffortRelPath(root, evalRoot, path)
+	return f.filter.IsForceExcluded(rel, false)
 }

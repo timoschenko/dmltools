@@ -2007,6 +2007,230 @@ func TestRun_StdinForceExclude(t *testing.T) {
 	}
 }
 
+func TestRun_InterspersedFlagsAndDashPrefixedRegex(t *testing.T) {
+	tmpDir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(tmpDir, ".git"), 0750)
+	_ = os.MkdirAll(filepath.Join(tmpDir, "skip"), 0750)
+	_ = os.MkdirAll(filepath.Join(tmpDir, "keep"), 0750)
+
+	unfmt := []byte("dml   1.4  ;\n  device   dev  ;\n")
+	skipFile := filepath.Join(tmpDir, "skip", "a.dml")
+	dashFile := filepath.Join(tmpDir, "keep", "-dash.dml")
+	keepFile := filepath.Join(tmpDir, "keep", "ok.dml")
+	_ = os.WriteFile(skipFile, unfmt, 0600)
+	_ = os.WriteFile(dashFile, unfmt, 0600)
+	_ = os.WriteFile(keepFile, unfmt, 0600)
+
+	var stdout, stderr bytes.Buffer
+	code := run(
+		[]string{
+			tmpDir,
+			"--exclude", "/skip/|-dash",
+			"--check",
+		},
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeWouldReformat {
+		t.Fatalf(
+			"expected ExitCodeWouldReformat, got %d (out=%q err=%q)",
+			code,
+			stdout.String(),
+			stderr.String(),
+		)
+	}
+	if strings.Contains(stdout.String(), "skip") ||
+		strings.Contains(stdout.String(), "-dash") {
+		t.Errorf("excluded files appeared in output: %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), keepFile) {
+		t.Errorf("expected %s in output, got %q", keepFile, stdout.String())
+	}
+
+	// Dash-prefixed value directly after --exclude
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{
+			"--exclude", "-dash",
+			"--check",
+			filepath.Join(tmpDir, "keep"),
+		},
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeWouldReformat {
+		t.Fatalf(
+			"expected ExitCodeWouldReformat for -dash exclude, got %d (err=%q)",
+			code,
+			stderr.String(),
+		)
+	}
+	if strings.Contains(stdout.String(), "-dash") {
+		t.Errorf("-dash.dml should be excluded, got %q", stdout.String())
+	}
+
+	// "--" as value to --exclude, plus a second "--" option terminator
+	ddFile := filepath.Join(tmpDir, "keep", "--dd.dml")
+	_ = os.WriteFile(ddFile, unfmt, 0600)
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{
+			"--exclude", "--",
+			"--check",
+			filepath.Join(tmpDir, "keep"),
+		},
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeWouldReformat {
+		t.Fatalf(
+			"expected ExitCodeWouldReformat for '--exclude --', got %d (err=%q)",
+			code,
+			stderr.String(),
+		)
+	}
+	if strings.Contains(stdout.String(), "--dd.dml") {
+		t.Errorf("--dd.dml should be excluded, got %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), keepFile) {
+		t.Errorf("expected %s in output, got %q", keepFile, stdout.String())
+	}
+
+	// First "--" consumed by --exclude, second "--" terminates flags
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{
+			"--check",
+			"--exclude", "--",
+			"--",
+			dashFile,
+		},
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeWouldReformat {
+		t.Fatalf(
+			"expected ExitCodeWouldReformat for '--exclude -- -- -dash.dml', got %d (err=%q)",
+			code,
+			stderr.String(),
+		)
+	}
+	if !strings.Contains(stdout.String(), dashFile) {
+		t.Errorf("expected %s in output, got %q", dashFile, stdout.String())
+	}
+
+	// Device mode with "--exclude --" followed by "-- -I ..."
+	devDir := filepath.Join(tmpDir, "devmode")
+	incDir := filepath.Join(tmpDir, "inc")
+	_ = os.MkdirAll(devDir, 0750)
+	_ = os.MkdirAll(filepath.Join(incDir, "--skip"), 0750)
+	devFile := filepath.Join(devDir, "dev.dml")
+	incKeep := filepath.Join(incDir, "good.dml")
+	incSkip := filepath.Join(incDir, "--skip", "bad.dml")
+	impUnfmt := []byte("dml   1.4  ;\n  constant   x  =  1;\n")
+	_ = os.WriteFile(
+		devFile,
+		[]byte(
+			"dml 1.4;\ndevice mydev;\nimport \"good.dml\";\nimport \"--skip/bad.dml\";\n",
+		),
+		0600,
+	)
+	_ = os.WriteFile(incKeep, impUnfmt, 0600)
+	_ = os.WriteFile(incSkip, impUnfmt, 0600)
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{
+			"--device", devFile,
+			"--exclude", "--",
+			"--check",
+			"--",
+			"-I", incDir,
+		},
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeWouldReformat {
+		t.Fatalf(
+			"expected ExitCodeWouldReformat in device mode, got %d (err=%q)",
+			code,
+			stderr.String(),
+		)
+	}
+	if strings.Contains(stdout.String(), "--skip") {
+		t.Errorf("--skip/bad.dml should be excluded, got %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), incKeep) {
+		t.Errorf("expected %s in output, got %q", incKeep, stdout.String())
+	}
+}
+
+func TestRun_StdinForceExcludeAnchoredFromSubdir(t *testing.T) {
+	repo := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(repo, ".git"), 0750)
+	sub := filepath.Join(repo, "src")
+	_ = os.MkdirAll(filepath.Join(sub, "gen"), 0750)
+
+	input := "dml   1.4  ;\n  device   dev  ;\n"
+
+	t.Chdir(sub)
+	var stdout, stderr bytes.Buffer
+	code := runWithIO(
+		[]string{
+			"-v",
+			"--stdin-filename", "gen/g.dml",
+			"--force-exclude", `^/src/gen/`,
+			"-",
+		},
+		strings.NewReader(input),
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeOK {
+		t.Fatalf("expected ExitCodeOK, got %d (err=%q)", code, stderr.String())
+	}
+	if stdout.String() != input {
+		t.Errorf(
+			"expected stdin passthrough %q, got %q",
+			input,
+			stdout.String(),
+		)
+	}
+	if !strings.Contains(stderr.String(), "--force-exclude") {
+		t.Errorf(
+			"expected verbose force-exclude notice on stderr, got %q",
+			stderr.String(),
+		)
+	}
+
+	// Nonexistent nested path with anchored --force-exclude from repo root
+	t.Chdir(repo)
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO(
+		[]string{
+			"--stdin-filename", "nonexistent/foo.dml",
+			"--force-exclude", `^/nonexistent/`,
+			"-",
+		},
+		strings.NewReader(input),
+		&stdout,
+		&stderr,
+	)
+	if code != ExitCodeOK || stdout.String() != input {
+		t.Fatalf(
+			"expected passthrough for nonexistent anchored stdin, code=%d out=%q",
+			code,
+			stdout.String(),
+		)
+	}
+}
+
 func TestRun_InvalidRegexExit123(t *testing.T) {
 	flags := []string{
 		"--include",

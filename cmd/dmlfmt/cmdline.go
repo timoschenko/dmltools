@@ -259,6 +259,21 @@ Debug Options:
 	}
 }
 
+func dmlfmtFlagTakesArg(arg string) bool {
+	name := strings.TrimPrefix(arg, "-")
+	name = strings.TrimPrefix(name, "-")
+	switch name {
+	case "c", "code", "l", "line-length", "t", "target-version",
+		"enable-unstable-feature", "line-ranges",
+		"exclude", "extend-exclude", "force-exclude",
+		"stdin-filename", "include", "W", "workers",
+		"cpuprofile", "memprofile", "device":
+		return true
+	default:
+		return false
+	}
+}
+
 func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 	cfg := &CLIConfig{}
 	fs := flag.NewFlagSet("dmlfmt", flag.ContinueOnError)
@@ -269,10 +284,9 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 
 	// TODO: Go's standard library `flag` package does not natively support:
 	// 1. GNU-style combined short flags (e.g., `-qv`).
-	// 2. Flags interspersed after positional arguments (e.g., `dmlfmt file.dml --check`).
-	// 3. Repeatable flags accumulating into a slice without custom `flag.Value` types
+	// 2. Repeatable flags accumulating into a slice without custom `flag.Value` types
 	//    (needed for `--line-ranges`, `--enable-unstable-feature`, and `-t/--target-version`).
-	// 4. Mutually exclusive boolean toggle pairs (`--color / --no-color`, `--fast / --safe`)
+	// 3. Mutually exclusive boolean toggle pairs (`--color / --no-color`, `--fast / --safe`)
 	//    where the last flag specified on the command line wins.
 
 	// Code input (-c, --code)
@@ -477,22 +491,47 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 		"Fail if an imported file cannot be found (requires --device).",
 	)
 
-	dashIdx := -1
-	for i, arg := range args {
+	var flagsOnly []string
+	var positional []string
+	var afterDash []string
+	hasDash := false
+	lastSafeIdx := -1
+	lastFastIdx := -1
+	lastColorIdx := -1
+	lastNoColorIdx := -1
+
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		if arg == "--" {
-			dashIdx = i
+			hasDash = true
+			afterDash = args[i+1:]
 			break
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" {
+			flagsOnly = append(flagsOnly, arg)
+			switch arg {
+			case "--safe", "-safe":
+				lastSafeIdx = len(flagsOnly) - 1
+			case "--fast", "-fast":
+				lastFastIdx = len(flagsOnly) - 1
+			case "--color", "-color":
+				lastColorIdx = len(flagsOnly) - 1
+			case "--no-color", "-no-color":
+				lastNoColorIdx = len(flagsOnly) - 1
+			}
+			if strings.Contains(arg, "=") {
+				continue
+			}
+			if dmlfmtFlagTakesArg(arg) && i+1 < len(args) {
+				i++
+				flagsOnly = append(flagsOnly, args[i])
+			}
+		} else {
+			positional = append(positional, arg)
 		}
 	}
 
-	parseTarget := args
-	var afterDash []string
-	if dashIdx >= 0 {
-		parseTarget = args[:dashIdx]
-		afterDash = args[dashIdx+1:]
-	}
-
-	if err := fs.Parse(parseTarget); err != nil {
+	if err := fs.Parse(flagsOnly); err != nil {
 		return nil, err
 	}
 
@@ -544,16 +583,6 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 		cfg.Verbose = false
 	}
 	// Fast / safe toggles: track ordering so the last specified flag wins.
-	lastSafeIdx := -1
-	lastFastIdx := -1
-	for i, arg := range parseTarget {
-		switch arg {
-		case "--safe", "-safe":
-			lastSafeIdx = i
-		case "--fast", "-fast":
-			lastFastIdx = i
-		}
-	}
 	if lastSafeIdx != -1 || lastFastIdx != -1 {
 		if lastSafeIdx > lastFastIdx {
 			cfg.Safe = true
@@ -567,16 +596,6 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 		cfg.Fast = false
 	}
 	// Color toggles: track ordering so the last specified flag wins.
-	lastColorIdx := -1
-	lastNoColorIdx := -1
-	for i, arg := range parseTarget {
-		switch arg {
-		case "--color", "-color":
-			lastColorIdx = i
-		case "--no-color", "-no-color":
-			lastNoColorIdx = i
-		}
-	}
 	if lastColorIdx != -1 || lastNoColorIdx != -1 {
 		if lastColorIdx > lastNoColorIdx {
 			cfg.Color = true
@@ -595,6 +614,7 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 		cfg.ColorMode = ColorAuto
 	}
 
+	cfg.Sources = append(cfg.Sources, positional...)
 	cfg.Sources = append(cfg.Sources, fs.Args()...)
 
 	if cfg.DeviceSet {
@@ -602,7 +622,7 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 			cfg.DmlcFlags = afterDash
 			cfg.DmlcIncludeDirs, cfg.DmlcFlagsErr = parseDmlcFlags(afterDash)
 		}
-	} else if dashIdx >= 0 {
+	} else if hasDash {
 		cfg.Sources = append(cfg.Sources, afterDash...)
 	}
 

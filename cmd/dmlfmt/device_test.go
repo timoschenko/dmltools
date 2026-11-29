@@ -641,4 +641,76 @@ func TestDeviceMode_FiltersAndCycles(t *testing.T) {
 	if !strings.Contains(readTestDmlFile(t, excludedImp), "   ") {
 		t.Errorf("excluded_imp.dml should NOT be formatted under --exclude")
 	}
+
+	// Anchored --exclude '^/gen/' skips gen/g.dml without skipping root or a.dml.
+	writeTestDmlFile(
+		t,
+		devPath,
+		"dml 1.4;\ndevice dev;\nimport \"a.dml\";\nimport \"gen/g.dml\";\n",
+	)
+	writeTestDmlFile(t, aPath, "dml 1.4;\nconstant   a   =   1;\n")
+	writeTestDmlFile(t, genPath, "dml 1.4;\nconstant   g   =   3;\n")
+	_ = os.Remove(filepath.Join(ws, ".gitignore"))
+
+	code, stdout, stderr = runDmlfmtTest(
+		t,
+		"--exclude", `^/gen/`,
+		"--device", devPath,
+	)
+	if code != ExitCodeOK {
+		t.Fatalf(
+			"anchored --exclude got %d; out=%q err=%q",
+			code,
+			stdout,
+			stderr,
+		)
+	}
+	if strings.Contains(readTestDmlFile(t, aPath), "   ") {
+		t.Errorf("a.dml should be formatted")
+	}
+	if !strings.Contains(readTestDmlFile(t, genPath), "   ") {
+		t.Errorf("gen/g.dml should NOT be formatted under ^/gen/")
+	}
+
+	// Anchored --force-exclude '^/dev\.dml$' skips root device file.
+	code, stdout, stderr = runDmlfmtTest(
+		t,
+		"--force-exclude", `^/dev\.dml$`,
+		"--device", devPath,
+	)
+	if code != ExitCodeOK {
+		t.Fatalf(
+			"anchored --force-exclude got %d; out=%q err=%q",
+			code,
+			stdout,
+			stderr,
+		)
+	}
+	if !strings.Contains(stdout, "No DML files are present") {
+		t.Fatalf("expected no-files message on stdout, got %q", stdout)
+	}
+}
+
+func TestDeviceMode_UnderExcludedAncestorDir(t *testing.T) {
+	base := t.TempDir()
+	ws := filepath.Join(base, "linux64", "ws")
+	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o750); err != nil {
+		t.Fatalf("mkdir .git: %v", err)
+	}
+	devPath := filepath.Join(ws, "dev.dml")
+	impPath := filepath.Join(ws, "sub", "imp.dml")
+	writeTestDmlFile(
+		t,
+		devPath,
+		"dml 1.4;\ndevice dev;\nimport \"sub/imp.dml\";\n",
+	)
+	writeTestDmlFile(t, impPath, "dml 1.4;\nconstant   x   =   1;\n")
+
+	code, stdout, stderr := runDmlfmtTest(t, "--device", devPath)
+	if code != ExitCodeOK {
+		t.Fatalf("got %d; out=%q err=%q", code, stdout, stderr)
+	}
+	if strings.Contains(readTestDmlFile(t, impPath), "   ") {
+		t.Errorf("sub/imp.dml inside .../linux64/ws should be formatted")
+	}
 }
