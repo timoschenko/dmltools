@@ -161,7 +161,11 @@ func newDeviceImportResolver(
 
 	includeDirs := make([]string, 0, len(cfg.DmlcIncludeDirs))
 	for _, dir := range cfg.DmlcIncludeDirs {
-		includeDirs = append(includeDirs, filepath.Clean(dir))
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			includeDirs = append(includeDirs, filepath.Clean(resolved))
+		} else {
+			includeDirs = append(includeDirs, filepath.Clean(dir))
+		}
 	}
 
 	return &deviceImportResolver{

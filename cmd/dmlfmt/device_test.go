@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -712,5 +713,53 @@ func TestDeviceMode_UnderExcludedAncestorDir(t *testing.T) {
 	}
 	if strings.Contains(readTestDmlFile(t, impPath), "   ") {
 		t.Errorf("sub/imp.dml inside .../linux64/ws should be formatted")
+	}
+}
+
+func TestDeviceMode_IncludeDirSymlinkParentTraversal(t *testing.T) {
+	base := t.TempDir()
+	standalone := filepath.Join(base, "standalone")
+	gitDir := filepath.Join(standalone, ".git")
+	if err := os.MkdirAll(gitDir, 0o750); err != nil {
+		t.Fatalf("mkdir .git: %v", err)
+	}
+
+	helperPath := filepath.Join(standalone, "shared", "helper.dml")
+	devDir := filepath.Join(standalone, "devices", "dev")
+	devPath := filepath.Join(devDir, "dev.dml")
+	writeTestDmlFile(t, helperPath, "dml 1.4;\nconstant   x   =   1;\n")
+	writeTestDmlFile(
+		t,
+		devPath,
+		"dml 1.4;\ndevice dev;\nimport \"helper.dml\";\n",
+	)
+
+	symlinkParent := filepath.Join(base, "host", "modules")
+	if err := os.MkdirAll(symlinkParent, 0o750); err != nil {
+		t.Fatalf("mkdir symlink parent: %v", err)
+	}
+	symlinkDevDir := filepath.Join(symlinkParent, "dev")
+	if err := os.Symlink(devDir, symlinkDevDir); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks unavailable on Windows: %v", err)
+		}
+		t.Fatalf("symlink %s -> %s: %v", symlinkDevDir, devDir, err)
+	}
+
+	symlinkInclude := symlinkDevDir + string(filepath.Separator) +
+		".." + string(filepath.Separator) +
+		".." + string(filepath.Separator) + "shared"
+
+	code, stdout, stderr := runDmlfmtTest(
+		t,
+		"--follow-all-import",
+		"--device", devPath,
+		"--", "-I", symlinkInclude,
+	)
+	if code != ExitCodeOK {
+		t.Fatalf("got %d; out=%q err=%q", code, stdout, stderr)
+	}
+	if strings.Contains(readTestDmlFile(t, helperPath), "   ") {
+		t.Errorf("shared/helper.dml should be formatted via symlinked -I path")
 	}
 }

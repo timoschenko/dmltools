@@ -34,3 +34,6 @@ refer to the following guides:
 
 - [**Comment Processing & Tool Annotations**](comments.md):
   Explains how inline and block comments are formatted, including the "sticky" trailing comment guarantee that prevents line breaks between statements/commas and comments so that static analysis directives (Coverity, linters, formatters) are never broken or misapplied.
+
+- [**Simics CMake Integration**](cmake.md):
+  Explains how to use `doc/format/dmlfmt.cmake` in a Simics CMake build tree to register per-device and project-wide formatting (`dmlfmt-<module>`) and check (`dmlfmt-check-<module>`) targets scoped to each device's repository.

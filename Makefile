@@ -251,7 +251,7 @@ DIAG_DML_FILES ?= \
 	$(wildcard lang/simics/simics-7.113.0/src/devices/dml-lib/pcie/extended-capabilities.dml)
 
 grammar-diag: $(ANTLR_JAR)
-	./scripts/grammar-diag.sh $(G4_DML) $(DIAG_DML_FILES)
+	./tools/grammar-diag.sh $(G4_DML) $(DIAG_DML_FILES)
 
 test-tools:
 	(cd tools/licensecheck && $(GO) test -v ./...)
