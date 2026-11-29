@@ -60,9 +60,13 @@ dmlfmt --code "method foo() -> (bool) { return 42; }"
 
 # Check formatting without modifying files:
 dmlfmt --check src/
+
+# Format a Simics device and its in-repo imports:
+dmlfmt --device path/to/device.dml -- -I path/to/includes
 ```
 
 For formatting rules and style specifications, see the [DML Code Formatting Guide](doc/format/README.md).
+For integrating `dmlfmt` targets into a Simics CMake build tree, see [Simics CMake Integration](doc/format/cmake.md).
 
 ## License
 
