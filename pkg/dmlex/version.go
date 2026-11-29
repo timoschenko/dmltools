@@ -13,7 +13,10 @@ import (
 const SupportedDmlVersion = "1.4"
 
 // ErrUnimplemented is the error for unimplemented DML language versions/features.
-var ErrUnimplemented = errors.New("Error Unimplemented")
+var ErrUnimplemented error = &diagnosticSentinelError{
+	code: "EUNIMPL",
+	msg:  "Error Unimplemented",
+}
 
 // EUNIMPL is an alias for ErrUnimplemented matching the DML error diagnostic code.
 //
@@ -33,11 +36,7 @@ func NewUnimplementedVersionError(
 	offendingToken antlr.Token,
 	version string,
 ) *UnimplementedVersionError {
-	msg := fmt.Sprintf(
-		"%s: dml %s syntax is not supported yet",
-		EUNIMPL.Error(),
-		version,
-	)
+	msg := fmt.Sprintf("dml %s syntax is not supported yet", version)
 	base := antlr.NewBaseRecognitionException(
 		msg,
 		recognizer,
@@ -108,7 +107,7 @@ func (p *dmlParser) checkDmlVersion(localctx IDmlTagContext) {
 // UnimplementedVersion returns the unsupported version string if any error is EUNIMPL.
 func (l *ErrorListener) UnimplementedVersion() string {
 	for _, e := range l.Errors {
-		if verErr, ok := errors.AsType[*UnimplementedVersionError](e.Err); ok {
+		if verErr, ok := errors.AsType[*UnimplementedVersionError](e); ok {
 			return verErr.Version
 		}
 	}

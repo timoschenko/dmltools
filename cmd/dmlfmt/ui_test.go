@@ -115,7 +115,9 @@ func TestUIRouting(t *testing.T) {
 	err.Reset()
 
 	// SyntaxError -> err
-	ui.SyntaxError("test.dml", 1, 2, "bad")
+	ui.SyntaxError(
+		dmlex.NewSyntaxErrorInfo("test.dml", 1, 2, 1, "", "bad", nil),
+	)
 	if err.Len() == 0 || out.Len() != 0 {
 		t.Errorf(
 			"SyntaxError should write to err only, got out=%q, err=%q",
@@ -223,8 +225,35 @@ func TestUIUncoloredOutput(t *testing.T) {
 	}
 	out.Reset()
 
-	ui.SyntaxError("dev.dml", 5, 10, "mismatched token")
-	if err.String() != "dev.dml:5 column 10: Syntax error - mismatched token\n" {
+	ui.SyntaxError(
+		dmlex.NewSyntaxErrorInfo(
+			"dev.dml",
+			5,
+			10,
+			1,
+			"",
+			"mismatched token",
+			nil,
+		),
+	)
+	if err.String() != "dev.dml:5:10: error ESYNTAX: mismatched token\n" {
+		t.Errorf("unexpected output: %q", err.String())
+	}
+	err.Reset()
+
+	ui.SyntaxError(
+		dmlex.NewSyntaxErrorInfo(
+			"dev.dml",
+			1,
+			1,
+			1,
+			"",
+			"additional formatting detected (formatting is not idempotent)",
+			dmlex.FFORMAT,
+		),
+	)
+	expectedFormatErr := "dev.dml:1:1: error FFORMAT: additional formatting detected (formatting is not idempotent)\n"
+	if err.String() != expectedFormatErr {
 		t.Errorf("unexpected output: %q", err.String())
 	}
 	err.Reset()
@@ -323,12 +352,29 @@ func TestUIColoredOutput(t *testing.T) {
 	}
 	out.Reset()
 
-	ui.SyntaxError("dev.dml", 1, 2, "error msg")
+	ui.SyntaxError(
+		dmlex.NewSyntaxErrorInfo("dev.dml", 1, 2, 1, "", "error msg", nil),
+	)
 	errStr := err.String()
-	if !strings.Contains(errStr, ansiBoldRed) ||
-		!strings.Contains(errStr, "Syntax error") ||
-		!strings.Contains(errStr, ansiReset) {
+	if !strings.Contains(errStr, ansiBoldRed+"error ESYNTAX"+ansiReset) {
 		t.Errorf("expected colored syntax error message, got %q", errStr)
+	}
+	err.Reset()
+
+	ui.SyntaxError(
+		dmlex.NewSyntaxErrorInfo(
+			"dev.dml",
+			1,
+			1,
+			1,
+			"",
+			"additional formatting detected (formatting is not idempotent)",
+			dmlex.FFORMAT,
+		),
+	)
+	errStr = err.String()
+	if !strings.Contains(errStr, ansiBoldRed+"error FFORMAT"+ansiReset) {
+		t.Errorf("expected colored FFORMAT error message, got %q", errStr)
 	}
 	err.Reset()
 
@@ -480,13 +526,17 @@ func TestUISyntaxErrorListener(t *testing.T) {
 		t.Fatalf("expected initialized listener with Handler")
 	}
 
-	listener.Handler(dmlex.SyntaxErrorInfo{
-		Line:   10,
-		Column: 4,
-		Msg:    "unexpected token",
-	})
+	listener.Handler(dmlex.NewSyntaxErrorInfo(
+		"sample.dml",
+		10,
+		4,
+		1,
+		"",
+		"unexpected token",
+		nil,
+	))
 
-	expected := "sample.dml:10 column 4: Syntax error - unexpected token\n"
+	expected := "sample.dml:10:4: error ESYNTAX: unexpected token\n"
 	if err.String() != expected {
 		t.Errorf("expected %q, got %q", expected, err.String())
 	}
@@ -520,12 +570,15 @@ func TestUIConcurrentPrinting(t *testing.T) {
 				ui.Reformatted(fmt.Sprintf("file_%d_%d.dml", id, j))
 				ui.ReformattedStdin(fmt.Sprintf("stdin_%d_%d", id, j))
 				ui.WouldReformat(fmt.Sprintf("check_%d_%d.dml", id, j))
-				ui.SyntaxError(
+				ui.SyntaxError(dmlex.NewSyntaxErrorInfo(
 					fmt.Sprintf("syntax_%d_%d.dml", id, j),
 					j,
 					j,
+					1,
+					"",
 					"unexpected token",
-				)
+					nil,
+				))
 				rawMsg := fmt.Sprintf("raw_%d_%d\n", id, j)
 				_, _ = ui.Write([]byte(rawMsg))
 			}

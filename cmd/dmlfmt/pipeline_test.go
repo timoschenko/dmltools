@@ -5,9 +5,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/timoschenko/dmltools/pkg/dmlex"
 	"github.com/timoschenko/dmltools/pkg/fs/stream"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -118,7 +120,7 @@ func TestParseInput_SyntaxError(t *testing.T) {
 	if file != nil || tree != nil {
 		t.Errorf("expected nil file and tree on early exit")
 	}
-	if !strings.Contains(errBuf.String(), "Syntax error") {
+	if !strings.Contains(errBuf.String(), "error ESYNTAX:") {
 		t.Errorf("expected UI to report syntax error, got: %q", errBuf.String())
 	}
 }
@@ -234,9 +236,26 @@ template my_tmpl {
 		if err == nil {
 			t.Fatalf("expected error during syntax check")
 		}
-		expectedSubstr := "validating file bad.dml: syntax error during safety check"
-		if !strings.Contains(err.Error(), expectedSubstr) {
-			t.Errorf("expected %q, got %v", expectedSubstr, err)
+		if !errors.Is(err, dmlex.FFORMAT) {
+			t.Errorf("expected errors.Is(err, dmlex.FFORMAT), got %v", err)
+		}
+		synErr, ok := errors.AsType[dmlex.SyntaxErrorInfo](err)
+		if !ok {
+			t.Fatalf("expected dmlex.SyntaxErrorInfo, got %T", err)
+		}
+		if synErr.Line() != 2 || synErr.Column() != 2 ||
+			synErr.Symbol() != "bad" {
+			t.Errorf(
+				"got location %d:%d symbol %q, want 2:2 %q",
+				synErr.Line(),
+				synErr.Column(),
+				synErr.Symbol(),
+				"bad",
+			)
+		}
+		expectedPrefix := "bad.dml:2:2: error FFORMAT: syntax error during safety check: "
+		if !strings.HasPrefix(err.Error(), expectedPrefix) {
+			t.Errorf("expected prefix %q, got %q", expectedPrefix, err.Error())
 		}
 	})
 
@@ -258,9 +277,12 @@ template my_tmpl {
 		if err == nil {
 			t.Fatalf("expected non-idempotent formatting error")
 		}
-		expectedSubstr := "validating file unformatted.dml: additional formatting detected (formatting is not idempotent)"
-		if !strings.Contains(err.Error(), expectedSubstr) {
-			t.Errorf("expected %q, got %v", expectedSubstr, err)
+		if !errors.Is(err, dmlex.FFORMAT) {
+			t.Errorf("expected errors.Is(err, dmlex.FFORMAT), got %v", err)
+		}
+		expected := "unformatted.dml:1:1: error FFORMAT: additional formatting detected (formatting is not idempotent)"
+		if err.Error() != expected {
+			t.Errorf("expected %q, got %q", expected, err.Error())
 		}
 	})
 
@@ -278,9 +300,12 @@ template my_tmpl {
 		if err == nil {
 			t.Fatalf("expected error during idempotency check")
 		}
-		expectedSubstr := "validating file mismatch.dml: additional formatting detected (formatting is not idempotent)"
-		if !strings.Contains(err.Error(), expectedSubstr) {
-			t.Errorf("expected %q, got %v", expectedSubstr, err)
+		if !errors.Is(err, dmlex.FFORMAT) {
+			t.Errorf("expected errors.Is(err, dmlex.FFORMAT), got %v", err)
+		}
+		expected := "mismatch.dml:1:1: error FFORMAT: additional formatting detected (formatting is not idempotent)"
+		if err.Error() != expected {
+			t.Errorf("expected %q, got %q", expected, err.Error())
 		}
 	})
 
@@ -298,6 +323,48 @@ template my_tmpl {
 		err = validateFormatting("cap.dml", &buf, expectedHash, 80)
 		if err != nil {
 			t.Fatalf("unexpected validation error with lineCap=80: %v", err)
+		}
+	})
+}
+
+func TestEmitJobError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SyntaxErrorInfo_FFORMAT", func(t *testing.T) {
+		t.Parallel()
+		var outBuf, errBuf bytes.Buffer
+		ui := NewUI(&outBuf, &errBuf, ColorNever)
+
+		synErr := dmlex.NewSyntaxErrorInfo(
+			"dev.dml",
+			1,
+			1,
+			1,
+			"",
+			"additional formatting detected (formatting is not idempotent)",
+			dmlex.FFORMAT,
+		)
+		emitJobError(ui, synErr)
+
+		want := "dev.dml:1:1: error FFORMAT: additional formatting detected (formatting is not idempotent)\n"
+		if errBuf.String() != want {
+			t.Errorf("got %q, want %q", errBuf.String(), want)
+		}
+		if outBuf.Len() != 0 {
+			t.Errorf("expected empty stdout, got %q", outBuf.String())
+		}
+	})
+
+	t.Run("GenericError", func(t *testing.T) {
+		t.Parallel()
+		var outBuf, errBuf bytes.Buffer
+		ui := NewUI(&outBuf, &errBuf, ColorNever)
+
+		emitJobError(ui, errors.New("io failure"))
+
+		want := "Error: io failure\n"
+		if errBuf.String() != want {
+			t.Errorf("got %q, want %q", errBuf.String(), want)
 		}
 	})
 }

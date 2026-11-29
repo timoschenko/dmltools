@@ -88,3 +88,38 @@ func TestRunPreviewWarning(t *testing.T) {
 		t.Errorf("expected valid JSON on stdout, got error: %v", err)
 	}
 }
+
+func TestRunSyntaxError(t *testing.T) {
+	tmpDir := t.TempDir()
+	badFile := filepath.Join(tmpDir, "bad.dml")
+	if err := os.WriteFile(
+		badFile,
+		[]byte("dml 1.4;\ninvalid syntax;\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("failed to write temp DML file: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"-file", badFile}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("expected exit code 1, got %d", code)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("expected empty stdout, got: %q", stdout.String())
+	}
+	wantPrefix := badFile + ":2:1: error ESYNTAX:"
+	if !strings.Contains(stderr.String(), wantPrefix) {
+		t.Errorf(
+			"expected stderr to contain %q, got: %q",
+			wantPrefix,
+			stderr.String(),
+		)
+	}
+	if !strings.Contains(stderr.String(), "Parsing failed with ") {
+		t.Errorf(
+			"expected parsing failure summary on stderr, got: %q",
+			stderr.String(),
+		)
+	}
+}

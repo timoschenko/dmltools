@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -134,110 +135,112 @@ func (u *UI) Write(p []byte) (int, error) {
 	return u.out.Write(p)
 }
 
+func (u *UI) writeString(wr ColoredWriter, s string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	_, _ = io.WriteString(wr.Unwrap(), s)
+}
+
 // Print formats and writes a message to stdout.
 func (u *UI) Print(format string, a ...any) {
-	msg := fmt.Appendf([]byte{}, format, a...)
-	_, _ = u.Write(msg)
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, format, a...)
+	u.writeString(u.out, b.String())
 }
 
 // PrintError formats and writes an error message to stderr with a trailing newline.
 func (u *UI) PrintError(format string, a ...any) {
-	msg := fmt.Sprintf(format, a...)
-	// TODO: fmt.Appendf + hasSuffix for bytes
-	if !strings.HasSuffix(msg, "\n") {
-		msg += "\n"
+	var b strings.Builder
+	if !u.err.IsColorEnabled() {
+		_, _ = fmt.Fprintf(&b, format, a...)
+		if !strings.HasSuffix(b.String(), "\n") {
+			b.WriteByte('\n')
+		}
+		u.writeString(u.err, b.String())
+		return
 	}
-	if u.err.IsColorEnabled() {
-		msg = u.colorizeError(msg)
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(u.err.Unwrap(), msg)
+
+	var raw strings.Builder
+	_, _ = fmt.Fprintf(&raw, format, a...)
+	content := strings.TrimSuffix(raw.String(), "\n")
+	writeColoredError(&b, content)
+	u.writeString(u.err, b.String())
 }
 
-func (u *UI) colorizeError(msg string) string {
-	hasNewline := strings.HasSuffix(msg, "\n")
-	content := strings.TrimSuffix(msg, "\n")
-
-	var colored string
+func writeColoredError(b *strings.Builder, content string) {
+	b.Grow(len(content) + len(ansiBoldRed) + len(ansiReset) + 1)
 	if rest, ok := strings.CutPrefix(content, "Error: "); ok {
-		colored = ansiBoldRed + "Error:" + ansiReset + " " + rest
+		b.WriteString(ansiBoldRed)
+		b.WriteString("Error:")
+		b.WriteString(ansiReset)
+		b.WriteByte(' ')
+		b.WriteString(rest)
 	} else if rest, ok := strings.CutPrefix(content, "Error "); ok {
-		colored = ansiBoldRed + "Error" + ansiReset + " " + rest
+		b.WriteString(ansiBoldRed)
+		b.WriteString("Error")
+		b.WriteString(ansiReset)
+		b.WriteByte(' ')
+		b.WriteString(rest)
 	} else {
-		colored = ansiBoldRed + content + ansiReset
+		b.WriteString(ansiBoldRed)
+		b.WriteString(content)
+		b.WriteString(ansiReset)
 	}
-
-	if hasNewline {
-		colored += "\n"
-	}
-	return colored
+	b.WriteByte('\n')
 }
 
 // --- Formatting Status Messages ---
 
+func (u *UI) writeStatus(
+	wr ColoredWriter,
+	actionColor, action, name string,
+) {
+	var b strings.Builder
+	if wr.IsColorEnabled() {
+		b.Grow(
+			len(actionColor) + len(action) + len(ansiReset) + 1 +
+				len(ansiBold) + len(name) + len(ansiReset) + 1,
+		)
+		b.WriteString(actionColor)
+		b.WriteString(action)
+		b.WriteString(ansiReset)
+		b.WriteByte(' ')
+		b.WriteString(ansiBold)
+		b.WriteString(name)
+		b.WriteString(ansiReset)
+	} else {
+		b.Grow(len(action) + 1 + len(name) + 1)
+		b.WriteString(action)
+		b.WriteByte(' ')
+		b.WriteString(name)
+	}
+	b.WriteByte('\n')
+	u.writeString(wr, b.String())
+}
+
 // Reformatted writes a file reformat success message to stdout.
 func (u *UI) Reformatted(filename string) {
-	wr := u.out
-
-	var msg string
-	if wr.IsColorEnabled() {
-		msg = fmt.Sprintf(
-			"%s %s\n",
-			ansiBoldGreen+"reformatted"+ansiReset,
-			ansiBold+filename+ansiReset,
-		)
-	} else {
-		msg = fmt.Sprintf("reformatted %s\n", filename)
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(wr.Unwrap(), msg)
+	u.writeStatus(u.out, ansiBoldGreen, "reformatted", filename)
 }
 
 // ReformattedStdin writes a reformat status message to stderr (to avoid corrupting stdout).
 func (u *UI) ReformattedStdin(displayName string) {
-	wr := u.err
-
-	var msg string
-	if wr.IsColorEnabled() {
-		msg = fmt.Sprintf(
-			"%s %s\n",
-			ansiBoldGreen+"reformatted"+ansiReset,
-			ansiBold+displayName+ansiReset,
-		)
-	} else {
-		msg = fmt.Sprintf("reformatted %s\n", displayName)
-	}
-
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(wr.Unwrap(), msg)
+	u.writeStatus(u.err, ansiBoldGreen, "reformatted", displayName)
 }
 
 // WouldReformat writes a check-mode notice to stdout.
 func (u *UI) WouldReformat(filename string) {
-	wr := u.out
-
-	var msg string
-	if wr.IsColorEnabled() {
-		msg = fmt.Sprintf(
-			"%s %s\n",
-			ansiBoldBlue+"would reformat"+ansiReset,
-			ansiBold+filename+ansiReset,
-		)
-	} else {
-		msg = fmt.Sprintf("would reformat %s\n", filename)
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(wr.Unwrap(), msg)
+	u.writeStatus(u.out, ansiBoldBlue, "would reformat", filename)
 }
 
 // Ignored writes an ignored-file notice to stdout.
 func (u *UI) Ignored(filename, version string) {
 	if version != "" {
-		version = "dml " + version
+		var b strings.Builder
+		b.Grow(len("dml ") + len(version))
+		b.WriteString("dml ")
+		b.WriteString(version)
+		version = b.String()
 	}
 	u.IgnoredReason(filename, version)
 }
@@ -245,57 +248,70 @@ func (u *UI) Ignored(filename, version string) {
 // IgnoredReason writes an ignored notice with a reason to stdout.
 func (u *UI) IgnoredReason(filename, reason string) {
 	wr := u.out
-	var msg string
-	if reason != "" {
-		if wr.IsColorEnabled() {
-			msg = fmt.Sprintf(
-				"%s %s (%s)\n",
-				ansiBoldYellow+"ignored"+ansiReset,
-				ansiBold+filename+ansiReset,
-				reason,
-			)
-		} else {
-			msg = fmt.Sprintf("ignored %s (%s)\n", filename, reason)
-		}
+	var b strings.Builder
+	if wr.IsColorEnabled() {
+		b.WriteString(ansiBoldYellow)
+		b.WriteString("ignored")
+		b.WriteString(ansiReset)
+		b.WriteByte(' ')
+		b.WriteString(ansiBold)
+		b.WriteString(filename)
+		b.WriteString(ansiReset)
 	} else {
-		if wr.IsColorEnabled() {
-			msg = fmt.Sprintf(
-				"%s %s\n",
-				ansiBoldYellow+"ignored"+ansiReset,
-				ansiBold+filename+ansiReset,
-			)
-		} else {
-			msg = fmt.Sprintf("ignored %s\n", filename)
-		}
+		b.WriteString("ignored ")
+		b.WriteString(filename)
 	}
+	if reason != "" {
+		b.WriteString(" (")
+		b.WriteString(reason)
+		b.WriteByte(')')
+	}
+	b.WriteByte('\n')
 
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(wr.Unwrap(), msg)
+	u.writeString(wr, b.String())
 }
 
 // --- Verbose Diagnostics ---
 
 // Verbose writes a dimmed diagnostic message to stdout when color is enabled.
 func (u *UI) Verbose(format string, a ...any) {
-	msg := fmt.Sprintf(format, a...)
+	var raw strings.Builder
+	_, _ = fmt.Fprintf(&raw, format, a...)
+	msg := raw.String()
+	if !u.out.IsColorEnabled() {
+		u.writeString(u.out, msg)
+		return
+	}
+
 	hasNewline := strings.HasSuffix(msg, "\n")
-	msg = strings.TrimSuffix(msg, "\n")
-	wr := u.out
-	if wr.IsColorEnabled() {
-		msg = ansiDarkGray + msg + ansiReset
-	}
+	content := strings.TrimSuffix(msg, "\n")
+
+	var b strings.Builder
+	b.Grow(len(ansiDarkGray) + len(content) + len(ansiReset) + 1)
+	b.WriteString(ansiDarkGray)
+	b.WriteString(content)
+	b.WriteString(ansiReset)
 	if hasNewline {
-		msg += "\n"
+		b.WriteByte('\n')
 	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(wr.Unwrap(), msg)
+	u.writeString(u.out, b.String())
 }
 
 // Processing writes a file start processing notice to stdout.
 func (u *UI) Processing(path string) {
-	u.Verbose("Processing %s...\n", path)
+	color := u.out.IsColorEnabled()
+	var b strings.Builder
+	if color {
+		b.WriteString(ansiDarkGray)
+	}
+	b.WriteString("Processing ")
+	b.WriteString(path)
+	b.WriteString("...")
+	if color {
+		b.WriteString(ansiReset)
+	}
+	b.WriteByte('\n')
+	u.writeString(u.out, b.String())
 }
 
 // IgnoredFilter writes a filtered-out file or directory notice to stdout.
@@ -304,63 +320,87 @@ func (u *UI) IgnoredFilter(path string, isDir bool, filterName string) {
 	if filterName == lookup.FileGitIgnore || filterName == lookup.FileIgnore {
 		reason = "file content"
 	}
-	if isDir {
-		u.Verbose(
-			"%s directory ignored: matches the %s %s\n",
-			path,
-			filterName,
-			reason,
-		)
-	} else {
-		u.Verbose(
-			"%s ignored: matches the %s %s\n",
-			path,
-			filterName,
-			reason,
-		)
+	color := u.out.IsColorEnabled()
+	var b strings.Builder
+	if color {
+		b.WriteString(ansiDarkGray)
 	}
+	b.WriteString(path)
+	if isDir {
+		b.WriteString(" directory")
+	}
+	b.WriteString(" ignored: matches the ")
+	b.WriteString(filterName)
+	b.WriteByte(' ')
+	b.WriteString(reason)
+	if color {
+		b.WriteString(ansiReset)
+	}
+	b.WriteByte('\n')
+	u.writeString(u.out, b.String())
 }
 
 // Unchanged writes an unchanged-file notice to stdout.
 func (u *UI) Unchanged(path string) {
-	u.Verbose("%s already well formatted, good job.\n", path)
+	color := u.out.IsColorEnabled()
+	var b strings.Builder
+	if color {
+		b.WriteString(ansiDarkGray)
+	}
+	b.WriteString(path)
+	b.WriteString(" already well formatted, good job.")
+	if color {
+		b.WriteString(ansiReset)
+	}
+	b.WriteByte('\n')
+	u.writeString(u.out, b.String())
 }
 
 // --- Syntax & Diagnostics ---
 
-// SyntaxError outputs a parser syntax error to stderr.
-func (u *UI) SyntaxError(filename string, line, column int, msg string) {
-	wr := u.err
-
-	var outStr string
-	if wr.IsColorEnabled() {
-		outStr = fmt.Sprintf(
-			"%s:%d column %d: %s - %s\n",
-			filename,
-			line,
-			column,
-			ansiBoldRed+"Syntax error"+ansiReset,
-			msg,
-		)
-	} else {
-		outStr = fmt.Sprintf(
-			"%s:%d column %d: Syntax error - %s\n",
-			filename,
-			line,
-			column,
-			msg,
-		)
+// SyntaxError outputs a parser or semantic diagnostic to stderr.
+func (u *UI) SyntaxError(e dmlex.SyntaxErrorInfo) {
+	if e == nil {
+		return
 	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(wr.Unwrap(), outStr)
+	wr := u.err
+	color := wr.IsColorEnabled()
+
+	var b strings.Builder
+	if color {
+		b.WriteString(ansiBold)
+	}
+	if filename := e.Filename(); filename != "" {
+		b.WriteString(filename)
+		b.WriteByte(':')
+	}
+	b.WriteString(strconv.Itoa(e.Line()))
+	b.WriteByte(':')
+	b.WriteString(strconv.Itoa(e.Column()))
+	if color {
+		b.WriteString(ansiReset)
+	}
+	b.WriteString(": ")
+	if color {
+		b.WriteString(ansiBoldRed)
+	}
+	b.WriteString("error ")
+	b.WriteString(e.Code())
+	if color {
+		b.WriteString(ansiReset)
+	}
+	b.WriteString(": ")
+	b.WriteString(e.Message())
+	b.WriteByte('\n')
+
+	u.writeString(wr, b.String())
 }
 
 // NewSyntaxErrorListener creates an antlr error listener that routes syntax errors to the UI.
 func (u *UI) NewSyntaxErrorListener(filename string) *dmlex.ErrorListener {
 	el := dmlex.NewErrorListener(filename, 0)
 	el.Handler = func(e dmlex.SyntaxErrorInfo) {
-		u.SyntaxError(filename, e.Line, e.Column, e.Msg)
+		u.SyntaxError(e)
 	}
 	return el
 }
@@ -384,10 +424,8 @@ func (u *UI) PrintVersion() {
 
 // PrintNoFiles writes the notice when no DML files were found to process.
 func (u *UI) PrintNoFiles() {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(
-		u.out.Unwrap(),
+	u.writeString(
+		u.out,
 		"No DML files are present to be formatted. Nothing to do.\n",
 	)
 }
@@ -397,18 +435,16 @@ func (u *UI) PrintReport(r *Report) {
 	if r == nil || r.IsEmpty() {
 		return
 	}
-	msg := r.Render(u.out.IsColorEnabled()) + "\n"
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(u.out.Unwrap(), msg)
+	var b strings.Builder
+	b.WriteString(r.Render(u.out.IsColorEnabled()))
+	b.WriteByte('\n')
+	u.writeString(u.out, b.String())
 }
 
 // PrintNoSourcesError writes the usage error when neither SRC nor code is provided to stderr.
 func (u *UI) PrintNoSourcesError() {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	_, _ = io.WriteString(
-		u.err.Unwrap(),
+	u.writeString(
+		u.err,
 		"Usage: dmlfmt [OPTIONS] SRC ...\n\nOne of 'SRC' or 'code' is required.\n",
 	)
 }

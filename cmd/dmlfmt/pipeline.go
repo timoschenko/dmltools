@@ -106,7 +106,7 @@ func parseInput(
 
 	if len(errorCounter.Errors) > 0 || file.Parser.HasError() {
 		for _, e := range errorCounter.Errors {
-			ui.SyntaxError(job.Path, e.Line, e.Column, e.Msg)
+			ui.SyntaxError(e)
 		}
 		return nil, nil, &OutputJob{
 			Path:         job.Path,
@@ -163,9 +163,29 @@ func validateFormatting(
 	valFile, valTree, valErrorCounter := parseDmlStream(valInputStream, path)
 
 	if len(valErrorCounter.Errors) > 0 || valFile.Parser.HasError() {
-		return fmt.Errorf(
-			"validating file %s: syntax error during safety check",
+		if len(valErrorCounter.Errors) > 0 {
+			first := valErrorCounter.Errors[0]
+			return dmlex.NewSyntaxErrorInfo(
+				path,
+				first.Line(),
+				first.Column(),
+				first.Length(),
+				first.Symbol(),
+				fmt.Sprintf(
+					"syntax error during safety check: %s",
+					first.Message(),
+				),
+				dmlex.FFORMAT,
+			)
+		}
+		return dmlex.NewSyntaxErrorInfo(
 			path,
+			1,
+			1,
+			1,
+			"",
+			"syntax error during safety check",
+			dmlex.FFORMAT,
 		)
 	}
 
@@ -179,17 +199,26 @@ func validateFormatting(
 		"printer panic during safety check",
 	)
 	if valPrintErr != nil {
-		return fmt.Errorf(
-			"validating file %s: %w",
+		return dmlex.NewSyntaxErrorInfo(
 			path,
-			valPrintErr,
+			1,
+			1,
+			1,
+			"",
+			valPrintErr.Error(),
+			errors.Join(dmlex.FFORMAT, valPrintErr),
 		)
 	}
 
 	if valOutputHash != expectedHash {
-		return fmt.Errorf(
-			"validating file %s: additional formatting detected (formatting is not idempotent)",
+		return dmlex.NewSyntaxErrorInfo(
 			path,
+			1,
+			1,
+			1,
+			"",
+			"additional formatting detected (formatting is not idempotent)",
+			dmlex.FFORMAT,
 		)
 	}
 
@@ -470,7 +499,7 @@ func runPipeline(
 				continue
 			}
 			if job.Err != nil {
-				ui.PrintError("Error: %v", job.Err)
+				emitJobError(ui, job.Err)
 				hasErrors = true
 				report.IncrementFailed()
 				continue
@@ -525,6 +554,14 @@ func runPipeline(
 		return ExitCodeWouldReformat
 	}
 	return ExitCodeOK
+}
+
+func emitJobError(ui *UI, err error) {
+	if synErr, ok := errors.AsType[dmlex.SyntaxErrorInfo](err); ok {
+		ui.SyntaxError(synErr)
+		return
+	}
+	ui.PrintError("Error: %v", err)
 }
 
 func flushReformattedFile(

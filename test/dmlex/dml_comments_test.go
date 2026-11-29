@@ -45,19 +45,19 @@ func runCommentSyntaxErrorTestCase(
 	}
 
 	firstErr := syntaxErrors[0]
-	if tc.expectedSymbol != "" && firstErr.Symbol != tc.expectedSymbol {
+	if tc.expectedSymbol != "" && firstErr.Symbol() != tc.expectedSymbol {
 		t.Errorf(
 			"expected offending symbol %q, got %q",
 			tc.expectedSymbol,
-			firstErr.Symbol,
+			firstErr.Symbol(),
 		)
 	}
 	if tc.expectedSubstr != "" &&
-		!strings.Contains(firstErr.Msg, tc.expectedSubstr) {
+		!strings.Contains(firstErr.Message(), tc.expectedSubstr) {
 		t.Errorf(
 			"expected error message to contain %q, got %q",
 			tc.expectedSubstr,
-			firstErr.Msg,
+			firstErr.Message(),
 		)
 	}
 }
@@ -72,25 +72,25 @@ func TestNonNestingBlockComments_SyntaxErrors(t *testing.T) {
 				" * /* nested inner */\n" +
 				" */\n",
 			expectedSymbol: "*",
-			expectedSubstr: "mismatched input '*'",
+			expectedSubstr: "syntax error at '*'",
 		},
 		{
 			name:           "02-slash-star-slash-nested",
 			code:           "/* /*/ */\n",
 			expectedSymbol: "*",
-			expectedSubstr: "mismatched input '*'",
+			expectedSubstr: "syntax error at '*'",
 		},
 		{
 			name:           "03-double-close",
 			code:           "/* outer /* inner */ */\n",
 			expectedSymbol: "*",
-			expectedSubstr: "mismatched input '*'",
+			expectedSubstr: "syntax error at '*'",
 		},
 		{
 			name:           "04-comment-ignored-like-c",
 			code:           "/* comment /* still comment */ not a comment */\n",
 			expectedSymbol: "not",
-			expectedSubstr: "mismatched input 'not'",
+			expectedSubstr: "syntax error at 'not'",
 		},
 	}
 

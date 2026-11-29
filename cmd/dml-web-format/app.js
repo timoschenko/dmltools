@@ -860,7 +860,7 @@ WebAssembly.instantiateStreaming(fetch("main.wasm?v=3"), go.importObject)
           } else {
             // Also try to extract line & column from error message if available
             const match = response.error.match(
-              /line\s+(\d+)[:\s]+(?:col(?:umn)?\s+)?(\d+)/i,
+              /(?:^|line\s+)(\d+)[:\s]+(?:col(?:umn)?\s+)?(\d+)/i,
             );
             if (match) {
               errorInfo = {

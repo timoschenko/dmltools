@@ -16,10 +16,7 @@ func NewDmlLexErrorCounterListener(
 ) *dmlex.ErrorListener {
 	el := dmlex.NewErrorListener(filename, linenoOffset)
 	el.Handler = func(e dmlex.SyntaxErrorInfo) {
-		t.Errorf(
-			"%s:%d column %d: Syntax error - %s",
-			filename, linenoOffset+e.Line, e.Column, e.Msg,
-		)
+		t.Error(e.String())
 	}
 	return el
 }
