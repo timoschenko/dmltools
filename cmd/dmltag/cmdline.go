@@ -143,11 +143,13 @@ func parseExtrasFlag(current bool, s string) bool {
 }
 
 func takesArg(arg string) bool {
-	switch arg {
-	case "-f", "-o", "-L", "--device",
-		"--exclude", "--extend-exclude", "--force-exclude", "--include",
-		"-W", "--workers", "--excmd", "--sort", "--tag-relative",
-		"--extras", "--extra", "--cpuprofile", "--memprofile":
+	name := strings.TrimPrefix(arg, "-")
+	name = strings.TrimPrefix(name, "-")
+	switch name {
+	case "f", "o", "L", "device",
+		"exclude", "extend-exclude", "force-exclude", "include",
+		"W", "workers", "excmd", "sort", "tag-relative",
+		"extras", "extra", "cpuprofile", "memprofile":
 		return true
 	default:
 		return false
@@ -162,21 +164,6 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 		Exclude:    DefaultExcludePattern,
 		Include:    DefaultIncludePattern,
 		Workers:    min(2, runtime.NumCPU()),
-	}
-
-	dashIdx := -1
-	for i, arg := range args {
-		if arg == "--" {
-			dashIdx = i
-			break
-		}
-	}
-
-	parseTarget := args
-	var afterDash []string
-	if dashIdx >= 0 {
-		parseTarget = args[:dashIdx]
-		afterDash = args[dashIdx+1:]
 	}
 
 	var (
@@ -279,21 +266,23 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 	// Rearrange arguments so flags after positional arguments can be parsed cleanly
 	var flagsOnly []string
 	var positional []string
-	for i := 0; i < len(parseTarget); i++ {
-		arg := parseTarget[i]
+	var afterDash []string
+	hasDash := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			hasDash = true
+			afterDash = args[i+1:]
+			break
+		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
 			flagsOnly = append(flagsOnly, arg)
 			if strings.Contains(arg, "=") {
 				continue
 			}
-			if takesArg(arg) {
-				if i+1 < len(parseTarget) {
-					next := parseTarget[i+1]
-					if !strings.HasPrefix(next, "-") || next == "-" {
-						i++
-						flagsOnly = append(flagsOnly, next)
-					}
-				}
+			if takesArg(arg) && i+1 < len(args) {
+				i++
+				flagsOnly = append(flagsOnly, args[i])
 			}
 		} else {
 			positional = append(positional, arg)
@@ -416,7 +405,7 @@ func parseArgs(args []string, stderr io.Writer) (*CLIConfig, error) {
 			cfg.DmlcFlags = afterDash
 			cfg.DmlcIncludeDirs, cfg.DmlcFlagsErr = parseDmlcFlags(afterDash)
 		}
-	} else if dashIdx >= 0 {
+	} else if hasDash {
 		cfg.Sources = append(cfg.Sources, afterDash...)
 	}
 

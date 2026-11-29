@@ -187,7 +187,15 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	if len(cfg.Sources) == 1 && cfg.Sources[0] == "-" {
 		if cfg.StdinFilename != "" &&
-			finder.Filter().IsForceExcluded(cfg.StdinFilename) {
+			finder.IsForceExcludedPath(cfg.StdinFilename) {
+			if cfg.Verbose {
+				_, _ = fmt.Fprintf(
+					ui.Err(),
+					"%s ignored: matches the %s regular expression\n",
+					cfg.StdinFilename,
+					lookup.FilterForceExclude,
+				)
+			}
 			if !cfg.Check {
 				if stdin == nil {
 					stdin = os.Stdin

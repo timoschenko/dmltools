@@ -202,9 +202,14 @@ func (r *deviceImportResolver) shouldFormatAndFollow(
 	r.visited[evalPath] = struct{}{}
 
 	if isRoot {
-		if r.finder.Filter().IsForceExcluded(displayPath) ||
-			(evalPath != absPath &&
-				r.finder.Filter().IsForceExcluded(evalPath)) {
+		filter := r.finder.Filter()
+		excluded := false
+		if rel, under := r.relUnderBoundary(evalPath); under {
+			excluded = filter.IsForceExcluded(rel, false)
+		} else {
+			excluded = r.finder.IsForceExcludedPath(displayPath)
+		}
+		if excluded {
 			if r.verbose {
 				r.ui.IgnoredFilter(
 					displayPath,
@@ -284,7 +289,7 @@ func (r *deviceImportResolver) relUnderBoundary(
 }
 
 func (r *deviceImportResolver) matchExcludeWithAncestors(
-	absPath, evalPath, displayPath string,
+	absPath, evalPath, _ string,
 ) string {
 	filter := r.finder.Filter()
 	rel, underBoundary := r.relUnderBoundary(evalPath)
@@ -292,31 +297,30 @@ func (r *deviceImportResolver) matchExcludeWithAncestors(
 		parts := strings.Split(filepath.ToSlash(rel), "/")
 		for i := range len(parts) - 1 {
 			subRel := strings.Join(parts[:i+1], "/")
-			subFull := filepath.Join(r.boundaryRoot, filepath.FromSlash(subRel))
-			if name := filter.MatchExclude(subRel, subFull, true); name != "" {
+			if name := filter.MatchExclude(subRel, true); name != "" {
 				return name
 			}
 		}
-		return filter.MatchExclude(rel, displayPath, false)
+		return filter.MatchExclude(rel, false)
 	}
 
-	if name := filter.MatchExclude(displayPath, absPath, false); name != "" {
+	if name := filter.MatchExclude(absPath, false); name != "" {
 		return name
 	}
 	if evalPath != absPath {
-		return filter.MatchExclude(evalPath, evalPath, false)
+		return filter.MatchExclude(evalPath, false)
 	}
 	return ""
 }
 
 func (r *deviceImportResolver) isOutsideIncluded(
-	absPath, evalPath, displayPath string,
+	absPath, evalPath, _ string,
 ) bool {
 	filter := r.finder.Filter()
-	if filter.IsIncluded(displayPath, absPath) {
+	if filter.IsIncluded(absPath) {
 		return true
 	}
-	if evalPath != absPath && filter.IsIncluded(evalPath, evalPath) {
+	if evalPath != absPath && filter.IsIncluded(evalPath) {
 		return true
 	}
 	return false

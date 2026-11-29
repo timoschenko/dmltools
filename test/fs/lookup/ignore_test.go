@@ -311,8 +311,8 @@ func TestIgnoreMatcher_PatternsAndCaching(t *testing.T) {
 			t.Fatalf("expected no files from ignored_dir, got %v", files)
 		}
 		wantEvent := ignoreEvent{
-			path:   filepath.Clean("/repo/ignored_dir"),
-			isDir:  true,
+			path:   filepath.Clean("/repo/ignored_dir/main.dml"),
+			isDir:  false,
 			filter: lookup.FileGitIgnore,
 		}
 		if !slices.Contains(events, wantEvent) {

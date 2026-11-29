@@ -9,8 +9,8 @@
 //   - Atomic File Replacement: [ReplaceFileAtomically] provides crash-safe,
 //     cross-platform file replacement using temporary staging and backup
 //     renaming to prevent partial writes and corruption.
-//   - Path Normalization: [NormalizePath] produces uniform, forward-slash
-//     file and directory paths across operating systems.
+//   - Path Normalization: [NormalizePath] and [NormalizeRootRelPath] produce
+//     uniform, forward-slash file and directory paths across operating systems.
 //   - Buffer Sizing: [CalculateStreamBufferSize] determines optimal I/O
 //     buffer sizes based on file size thresholds.
 //

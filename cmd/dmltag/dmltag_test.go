@@ -477,3 +477,121 @@ func TestCLI_SortNo_Determinism(t *testing.T) {
 		}
 	}
 }
+
+func TestCLI_ExcludeDashValueAndDeviceAnchoredExclude(t *testing.T) {
+	base := t.TempDir()
+	ws := filepath.Join(base, "linux64", "ws")
+	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o750); err != nil {
+		t.Fatalf("mkdir .git: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(ws, "gen"), 0o750); err != nil {
+		t.Fatalf("mkdir gen: %v", err)
+	}
+
+	rootDml := filepath.Join(ws, "dev.dml")
+	keepDml := filepath.Join(ws, "keep.dml")
+	dashDml := filepath.Join(ws, "-skip.dml")
+	genDml := filepath.Join(ws, "gen", "g.dml")
+
+	if err := os.WriteFile(
+		rootDml,
+		[]byte(
+			"dml 1.4;\ndevice root_dev;\nimport \"keep.dml\";\nimport \"gen/g.dml\";\n",
+		),
+		0o600,
+	); err != nil {
+		t.Fatalf("write rootDml: %v", err)
+	}
+	if err := os.WriteFile(
+		keepDml,
+		[]byte("dml 1.4;\ntemplate keep_tpl {}\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write keepDml: %v", err)
+	}
+	if err := os.WriteFile(
+		dashDml,
+		[]byte("dml 1.4;\ntemplate dash_tpl {}\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write dashDml: %v", err)
+	}
+	if err := os.WriteFile(
+		genDml,
+		[]byte("dml 1.4;\ntemplate gen_tpl {}\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write genDml: %v", err)
+	}
+
+	// Dash-prefixed value to --exclude with -R
+	var stdout, stderr bytes.Buffer
+	code := run(
+		[]string{"-q", "-f", "-", "-R", "--exclude", "-skip", ws},
+		nil,
+		&stdout,
+		&stderr,
+	)
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr: %s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "dash_tpl") {
+		t.Errorf("dash_tpl should be excluded, got:\n%s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "keep_tpl") {
+		t.Errorf("keep_tpl should be present, got:\n%s", stdout.String())
+	}
+
+	// --device inside .../linux64/ws with anchored --exclude '^/gen/'
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{"-q", "-f", "-", "--exclude", `^/gen/`, "--device", rootDml},
+		nil,
+		&stdout,
+		&stderr,
+	)
+	if code != 0 {
+		t.Fatalf("device exit code = %d, stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "keep_tpl") {
+		t.Errorf(
+			"keep_tpl should be present in device mode, got:\n%s",
+			stdout.String(),
+		)
+	}
+	if strings.Contains(stdout.String(), "gen_tpl") {
+		t.Errorf(
+			"gen_tpl should be excluded by ^/gen/, got:\n%s",
+			stdout.String(),
+		)
+	}
+
+	// "--" as value to --exclude with -R
+	doubleDashDml := filepath.Join(ws, "--skip2.dml")
+	if err := os.WriteFile(
+		doubleDashDml,
+		[]byte("dml 1.4;\ntemplate dd_tpl {}\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write doubleDashDml: %v", err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{"-q", "-f", "-", "-R", "--exclude", "--", ws},
+		nil,
+		&stdout,
+		&stderr,
+	)
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr: %s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "dd_tpl") {
+		t.Errorf("dd_tpl should be excluded by '--exclude --', got:\n%s",
+			stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "keep_tpl") {
+		t.Errorf("keep_tpl should be present, got:\n%s", stdout.String())
+	}
+}

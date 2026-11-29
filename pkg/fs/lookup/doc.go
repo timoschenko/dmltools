@@ -15,8 +15,9 @@
 //     candidate file security validation (regular-file checks, size limits,
 //     and symlink containment).
 //   - [Filter]: Evaluates path inclusion and exclusion rules (--include,
-//     --exclude, --extend-exclude, --force-exclude) normalized via
-//     [fs.NormalizePath].
+//     --exclude, --extend-exclude, --force-exclude) on root-relative paths
+//     normalized via [fs.NormalizeRootRelPath], using non-empty matching for
+//     exclusions and verbose-mode support for multiline patterns.
 //   - [IgnoreMatcher]: Parses, caches, and evaluates hierarchical ignore rule
 //     files (.gitignore, .ignore) with standard glob, directory, and negation
 //     semantics.

@@ -5,22 +5,22 @@ package lookup
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/timoschenko/dmltools/pkg/fs"
 )
 
 // Filter evaluates path inclusion and exclusion rules.
 type Filter interface {
-	IsForceExcluded(path string) bool
-	MatchExclude(relToRoot, fullPath string, isDir bool) string
-	IsIncluded(relToRoot, fullPath string) bool
+	IsForceExcluded(relPath string, isDir bool) bool
+	IsForceExcludedRaw(rawPath string) bool
+	MatchExclude(relPath string, isDir bool) string
+	IsIncluded(relPath string) bool
 	HasInclude() bool
 }
 
 type regexFilter struct {
-	fsys          FileSystem
 	include       *regexp.Regexp
 	exclude       *regexp.Regexp
 	extendExclude *regexp.Regexp
@@ -38,12 +38,110 @@ func NewFilter(opts ...Option) (Filter, error) {
 	return newFilterFromConfig(&cfg.filterCfg)
 }
 
+func compileMaybeVerbose(pattern string) (*regexp.Regexp, error) {
+	if strings.Contains(pattern, "\n") {
+		pattern = stripVerboseRegex(pattern)
+	}
+	return regexp.Compile(pattern)
+}
+
+func isASCIIWhitespace(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', '\f', '\v':
+		return true
+	default:
+		return false
+	}
+}
+
+func posixCharClassEnd(pattern string, start int) int {
+	if start+3 >= len(pattern) || pattern[start] != '[' ||
+		pattern[start+1] != ':' {
+		return -1
+	}
+	i := start + 2
+	if pattern[i] == '^' {
+		i++
+	}
+	nameStart := i
+	for i < len(pattern) &&
+		((pattern[i] >= 'a' && pattern[i] <= 'z') ||
+			(pattern[i] >= 'A' && pattern[i] <= 'Z')) {
+		i++
+	}
+	if i == nameStart || i+1 >= len(pattern) || pattern[i] != ':' ||
+		pattern[i+1] != ']' {
+		return -1
+	}
+	return i + 1
+}
+
+func stripVerboseRegex(pattern string) string {
+	var b strings.Builder
+	b.Grow(len(pattern))
+	inCharClass := false
+	charClassPos := 0
+
+	for i := 0; i < len(pattern); i++ {
+		ch := pattern[i]
+		if inCharClass {
+			if ch == '\\' {
+				b.WriteByte(ch)
+				if i+1 < len(pattern) {
+					i++
+					b.WriteByte(pattern[i])
+				}
+				charClassPos = 2
+				continue
+			}
+			if end := posixCharClassEnd(pattern, i); end >= 0 {
+				b.WriteString(pattern[i : end+1])
+				i = end
+				charClassPos = 2
+				continue
+			}
+			b.WriteByte(ch)
+			if ch == '^' && charClassPos == 0 {
+				charClassPos = 1
+				continue
+			}
+			if ch == ']' && charClassPos == 2 {
+				inCharClass = false
+			}
+			charClassPos = 2
+			continue
+		}
+
+		switch ch {
+		case '\\':
+			b.WriteByte(ch)
+			if i+1 < len(pattern) {
+				i++
+				b.WriteByte(pattern[i])
+			}
+		case '[':
+			b.WriteByte(ch)
+			inCharClass = true
+			charClassPos = 0
+		case '#':
+			for i+1 < len(pattern) && pattern[i+1] != '\n' {
+				i++
+			}
+		default:
+			if !isASCIIWhitespace(ch) {
+				b.WriteByte(ch)
+			}
+		}
+	}
+	return b.String()
+}
+
 func newFilterFromConfig(cfg *filterConfig) (*regexFilter, error) {
 	var err error
 	var incRe, excRe, extRe, forceRe *regexp.Regexp
 
 	if cfg.includePattern != "" {
-		incRe, err = regexp.Compile(cfg.includePattern)
+		incRe, err = compileMaybeVerbose(cfg.includePattern)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"invalid regular expression for %s: %w",
@@ -53,7 +151,7 @@ func newFilterFromConfig(cfg *filterConfig) (*regexFilter, error) {
 		}
 	}
 	if cfg.excludePattern != "" {
-		excRe, err = regexp.Compile(cfg.excludePattern)
+		excRe, err = compileMaybeVerbose(cfg.excludePattern)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"invalid regular expression for %s: %w",
@@ -63,7 +161,7 @@ func newFilterFromConfig(cfg *filterConfig) (*regexFilter, error) {
 		}
 	}
 	if cfg.extendExcludePattern != "" {
-		extRe, err = regexp.Compile(cfg.extendExcludePattern)
+		extRe, err = compileMaybeVerbose(cfg.extendExcludePattern)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"invalid regular expression for %s: %w",
@@ -73,7 +171,7 @@ func newFilterFromConfig(cfg *filterConfig) (*regexFilter, error) {
 		}
 	}
 	if cfg.forceExcludePattern != "" {
-		forceRe, err = regexp.Compile(cfg.forceExcludePattern)
+		forceRe, err = compileMaybeVerbose(cfg.forceExcludePattern)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"invalid regular expression for %s: %w",
@@ -84,7 +182,6 @@ func newFilterFromConfig(cfg *filterConfig) (*regexFilter, error) {
 	}
 
 	return &regexFilter{
-		fsys:          cfg.fsys,
 		include:       incRe,
 		exclude:       excRe,
 		extendExclude: extRe,
@@ -96,85 +193,48 @@ func (f *regexFilter) HasInclude() bool {
 	return f.include != nil
 }
 
-func (f *regexFilter) IsForceExcluded(path string) bool {
+func matchesNonEmpty(re *regexp.Regexp, s string) bool {
+	if re == nil {
+		return false
+	}
+	loc := re.FindStringIndex(s)
+	return loc != nil && loc[1] > loc[0]
+}
+
+func (f *regexFilter) IsForceExcluded(relPath string, isDir bool) bool {
 	if f.forceExclude == nil {
 		return false
 	}
-	normFile := fs.NormalizePath(path, false)
-	if f.forceExclude.MatchString(normFile) {
-		return true
-	}
-	normDir := fs.NormalizePath(path, true)
-	if f.forceExclude.MatchString(normDir) {
-		return true
-	}
-	if !filepath.IsAbs(path) {
-		if abs, err := f.fsys.Abs(path); err == nil {
-			if f.forceExclude.MatchString(fs.NormalizePath(abs, false)) {
-				return true
-			}
-			if f.forceExclude.MatchString(fs.NormalizePath(abs, true)) {
-				return true
-			}
-		}
-	}
-	return false
+	return matchesNonEmpty(
+		f.forceExclude,
+		fs.NormalizeRootRelPath(relPath, isDir),
+	)
 }
 
-func (f *regexFilter) matchExcludeFilter(normPath string) string {
-	if f.forceExclude != nil && f.forceExclude.MatchString(normPath) {
-		return FilterForceExclude
+func (f *regexFilter) IsForceExcludedRaw(rawPath string) bool {
+	if f.forceExclude == nil {
+		return false
 	}
-	if f.exclude != nil && f.exclude.MatchString(normPath) {
+	return matchesNonEmpty(f.forceExclude, fs.NormalizePath(rawPath, false))
+}
+
+func (f *regexFilter) MatchExclude(relPath string, isDir bool) string {
+	norm := fs.NormalizeRootRelPath(relPath, isDir)
+	if matchesNonEmpty(f.exclude, norm) {
 		return FilterExclude
 	}
-	if f.extendExclude != nil && f.extendExclude.MatchString(normPath) {
+	if matchesNonEmpty(f.extendExclude, norm) {
 		return FilterExtendExclude
 	}
-	return ""
-}
-
-func (f *regexFilter) MatchExclude(
-	relToRoot, fullPath string,
-	isDir bool,
-) string {
-	normRel := fs.NormalizePath(relToRoot, isDir)
-	if name := f.matchExcludeFilter(normRel); name != "" {
-		return name
-	}
-	normFull := fs.NormalizePath(fullPath, isDir)
-	if name := f.matchExcludeFilter(normFull); name != "" {
-		return name
-	}
-	if !filepath.IsAbs(fullPath) {
-		if abs, err := f.fsys.Abs(fullPath); err == nil {
-			normAbs := fs.NormalizePath(abs, isDir)
-			if name := f.matchExcludeFilter(normAbs); name != "" {
-				return name
-			}
-		}
+	if matchesNonEmpty(f.forceExclude, norm) {
+		return FilterForceExclude
 	}
 	return ""
 }
 
-func (f *regexFilter) IsIncluded(relToRoot, fullPath string) bool {
+func (f *regexFilter) IsIncluded(relPath string) bool {
 	if f.include == nil {
 		return true
 	}
-	normRel := fs.NormalizePath(relToRoot, false)
-	if f.include.MatchString(normRel) {
-		return true
-	}
-	normFull := fs.NormalizePath(fullPath, false)
-	if f.include.MatchString(normFull) {
-		return true
-	}
-	if !filepath.IsAbs(fullPath) {
-		if abs, err := f.fsys.Abs(fullPath); err == nil {
-			if f.include.MatchString(fs.NormalizePath(abs, false)) {
-				return true
-			}
-		}
-	}
-	return false
+	return f.include.MatchString(fs.NormalizeRootRelPath(relPath, false))
 }
