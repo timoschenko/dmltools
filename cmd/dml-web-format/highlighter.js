@@ -118,7 +118,7 @@ function getErrorCharRange(code, errorInfo) {
     return null;
   }
   const targetLineNum = errorInfo.line; // 1-based
-  const targetCol = Math.max(0, errorInfo.column); // 0-based
+  const targetCol = Math.max(0, errorInfo.column - 1); // 1-based -> 0-based
   const lines = code.split("\n");
   if (targetLineNum < 1 || targetLineNum > lines.length) {
     return null;

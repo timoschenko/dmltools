@@ -45,8 +45,8 @@ func diagnoseWithTokens(
 	diags := make([]protocol.Diagnostic, 0, len(errListener.Errors))
 	for _, e := range errListener.Errors {
 		lineIdx := 0
-		if e.Line > 0 {
-			lineIdx = e.Line - 1
+		if e.Line() > 0 {
+			lineIdx = e.Line() - 1
 		}
 		line := uint32(lineIdx) //nolint:gosec // lineIdx is non-negative
 
@@ -59,20 +59,20 @@ func diagnoseWithTokens(
 			}
 			lineText = content[lineStart:lineEnd]
 		}
-		col := runeColToUTF16Col(lineText, e.Column)
+		col := runeColToUTF16Col(lineText, max(0, e.Column()-1))
 
 		length := uint32(1)
-		if e.Symbol != "" && e.Symbol != "<EOF>" {
-			if symLen := utf16Len(e.Symbol); symLen > 0 {
+		if sym := e.Symbol(); sym != "" && sym != "<EOF>" {
+			if symLen := utf16Len(sym); symLen > 0 {
 				length = symLen
 			}
-		} else if e.Length > 0 {
-			length = uint32(e.Length) //nolint:gosec // e.Length is positive
+		} else if e.Length() > 0 {
+			length = uint32(e.Length()) //nolint:gosec // e.Length() is positive
 		}
 
 		severity := protocol.DiagnosticSeverityError
 		var code protocol.ProgressToken
-		if errors.Is(e.Err, dmlex.EUNIMPL) {
+		if errors.Is(e, dmlex.EUNIMPL) {
 			severity = protocol.DiagnosticSeverityWarning
 			code = protocol.String("EUNIMPL")
 		}
@@ -85,7 +85,7 @@ func diagnoseWithTokens(
 			Severity: severity,
 			Code:     code,
 			Source:   protocol.NewOptional("dml"),
-			Message:  protocol.String(e.Msg),
+			Message:  protocol.String(e.Message()),
 		})
 	}
 

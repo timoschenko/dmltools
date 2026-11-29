@@ -61,15 +61,18 @@ func TestParseDmlVersion_1_2_ThrowsEUNIMPL(t *testing.T) {
 	}
 
 	errInfo := errorListener.Errors[0]
-	if !errors.Is(errInfo.Err, dmlex.EUNIMPL) {
-		t.Errorf("expected error to match EUNIMPL, got: %v", errInfo.Err)
+	if !errors.Is(errInfo, dmlex.EUNIMPL) {
+		t.Errorf("expected error to match EUNIMPL, got: %v", errInfo)
 	}
-	expectedMsg := "Error Unimplemented: dml 1.2 syntax is not supported yet"
-	if errInfo.Msg != expectedMsg {
-		t.Errorf("expected msg %q, got %q", expectedMsg, errInfo.Msg)
+	expectedMsg := "dml 1.2 syntax is not supported yet"
+	if errInfo.Message() != expectedMsg {
+		t.Errorf("expected msg %q, got %q", expectedMsg, errInfo.Message())
 	}
-	if errInfo.Symbol != "1.2" {
-		t.Errorf("expected symbol '1.2', got %q", errInfo.Symbol)
+	if errInfo.Symbol() != "1.2" {
+		t.Errorf("expected symbol '1.2', got %q", errInfo.Symbol())
+	}
+	if errInfo.Code() != "EUNIMPL" {
+		t.Errorf("expected code 'EUNIMPL', got %q", errInfo.Code())
 	}
 	if !errorListener.HasError(dmlex.EUNIMPL) {
 		t.Errorf("expected HasError(EUNIMPL) to be true")
@@ -95,21 +98,21 @@ func TestParseDmlVersion_OtherUnsupported_ThrowsEUNIMPL(t *testing.T) {
 				)
 			}
 			errInfo := errorListener.Errors[0]
-			if !errors.Is(errInfo.Err, dmlex.EUNIMPL) {
+			if !errors.Is(errInfo, dmlex.EUNIMPL) {
 				t.Errorf(
 					"expected EUNIMPL for version %s, got %v",
 					ver,
-					errInfo.Err,
+					errInfo,
 				)
 			}
 			if !strings.Contains(
-				errInfo.Msg,
+				errInfo.Message(),
 				"dml "+ver+" syntax is not supported yet",
 			) {
 				t.Errorf(
 					"expected error message to mention version %s, got %q",
 					ver,
-					errInfo.Msg,
+					errInfo.Message(),
 				)
 			}
 		})

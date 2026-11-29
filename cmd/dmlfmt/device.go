@@ -351,21 +351,27 @@ func handleDeviceJobResult(
 ) bool {
 	isRoot := job.Path == resolver.rootDisplayPath
 	if isRoot && !job.HasDeviceTag {
-		ui.SyntaxError(
+		ui.SyntaxError(dmlex.NewSyntaxErrorInfo(
 			job.Path,
 			1,
-			0,
-			"EDEVICE: missing device declaration",
-		)
+			1,
+			1,
+			"",
+			"missing device declaration",
+			dmlex.EDEVICE,
+		))
 		return true
 	}
 	if !isRoot && job.HasDeviceTag {
-		ui.SyntaxError(
+		ui.SyntaxError(dmlex.NewSyntaxErrorInfo(
 			job.Path,
 			job.DeviceLine,
-			job.DeviceColumn,
-			"EDEVIMP: cannot import a device file",
-		)
+			job.DeviceColumn+1,
+			len("device"),
+			"device",
+			"cannot import a device file",
+			dmlex.EDEVIMP,
+		))
 		return true
 	}
 
@@ -383,15 +389,15 @@ func handleDeviceJobResult(
 		resolved, ok := resolver.resolveImportPath(job.Path, imp.Name)
 		if !ok {
 			if cfg.FollowAllImport {
-				ui.SyntaxError(
+				ui.SyntaxError(dmlex.NewSyntaxErrorInfo(
 					job.Path,
 					imp.Line,
-					imp.Column,
-					fmt.Sprintf(
-						"EIMPORT: cannot find file to import: %s",
-						imp.Name,
-					),
-				)
+					imp.Column+1,
+					max(1, len(imp.Name)),
+					imp.Name,
+					fmt.Sprintf("cannot find file to import: %s", imp.Name),
+					dmlex.EIMPORT,
+				))
 				importFailed = true
 			} else if cfg.Verbose {
 				ui.Verbose(

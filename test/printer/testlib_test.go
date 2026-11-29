@@ -227,12 +227,12 @@ func runPrinterTestCase(testSuite *testing.T, ptc *printerTestCase) {
 					t.Skipf(
 						"[Issue #%d] test case has known syntax error: %s",
 						mask.Issue(),
-						syntaxErrors[0].Msg,
+						syntaxErrors[0].Message(),
 					)
 				} else {
 					t.Skipf(
 						"[Uncategorized] test case has known syntax error: %s",
-						syntaxErrors[0].Msg,
+						syntaxErrors[0].Message(),
 					)
 				}
 				return

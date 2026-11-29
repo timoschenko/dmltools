@@ -389,7 +389,7 @@ func TestDeviceMode_SemanticAndImportErrors(t *testing.T) {
 			t.Fatalf("got %d, want %d; stderr=%q", code, ExitCodeInternalError,
 				stderr)
 		}
-		if !strings.Contains(stderr, "EDEVICE") {
+		if !strings.Contains(stderr, "error EDEVICE:") {
 			t.Fatalf("expected EDEVICE in stderr, got %q", stderr)
 		}
 		if got := readTestDmlFile(t, devPath); got != orig {
@@ -414,7 +414,7 @@ func TestDeviceMode_SemanticAndImportErrors(t *testing.T) {
 			t.Fatalf("got %d, want %d; stderr=%q", code, ExitCodeInternalError,
 				stderr)
 		}
-		if !strings.Contains(stderr, "EDEVIMP") {
+		if !strings.Contains(stderr, "error EDEVIMP:") {
 			t.Fatalf("expected EDEVIMP in stderr, got %q", stderr)
 		}
 		if got := readTestDmlFile(t, impPath); got != impOrig {
@@ -466,7 +466,7 @@ func TestDeviceMode_SemanticAndImportErrors(t *testing.T) {
 			t.Fatalf("--follow-all-import got %d, want %d; stderr=%q",
 				code, ExitCodeInternalError, stderr)
 		}
-		if !strings.Contains(stderr, "EIMPORT") ||
+		if !strings.Contains(stderr, "error EIMPORT:") ||
 			!strings.Contains(
 				stderr,
 				"cannot find file to import: missing.dml",

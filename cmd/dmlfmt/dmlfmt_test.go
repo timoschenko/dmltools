@@ -898,7 +898,7 @@ func TestRun_Code(t *testing.T) {
 		)
 	}
 	if !strings.Contains(stderr.String(), "<string>") ||
-		!strings.Contains(stderr.String(), "Syntax error") {
+		!strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error message referencing <string>, got %q",
 			stderr.String(),
@@ -1043,7 +1043,7 @@ func TestRun_Stdin(t *testing.T) {
 		)
 	}
 	if !strings.Contains(stderr.String(), "custom.dml") ||
-		!strings.Contains(stderr.String(), "Syntax error") {
+		!strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error referencing custom.dml, got %q",
 			stderr.String(),
@@ -1069,7 +1069,7 @@ func TestRun_Stdin(t *testing.T) {
 		)
 	}
 	if !strings.Contains(stderr.String(), "-:") ||
-		!strings.Contains(stderr.String(), "Syntax error") {
+		!strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error referencing '-', got %q",
 			stderr.String(),
@@ -1221,7 +1221,7 @@ func TestRun_Check_Files(t *testing.T) {
 			stdout.String(),
 		)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") {
+	if !strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf("expected syntax error on stderr, got %q", stderr.String())
 	}
 
@@ -1266,7 +1266,7 @@ func TestRun_Check_Files(t *testing.T) {
 	if !strings.Contains(stdout.String(), "would reformat "+unformattedFile) {
 		t.Errorf("expected would reformat on stdout, got %q", stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") {
+	if !strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf("expected syntax error on stderr, got %q", stderr.String())
 	}
 }
@@ -1348,7 +1348,7 @@ func TestRun_Check_Code(t *testing.T) {
 		t.Errorf("expected empty stdout with --check, got %q", stdout.String())
 	}
 	if !strings.Contains(stderr.String(), "<string>") ||
-		!strings.Contains(stderr.String(), "Syntax error") {
+		!strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error message on stderr, got %q",
 			stderr.String(),
@@ -1449,7 +1449,7 @@ func TestRun_Check_Stdin(t *testing.T) {
 		t.Errorf("expected empty stdout with --check, got %q", stdout.String())
 	}
 	if !strings.Contains(stderr.String(), "-:") ||
-		!strings.Contains(stderr.String(), "Syntax error") {
+		!strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf("expected syntax error on stderr, got %q", stderr.String())
 	}
 }
@@ -1587,7 +1587,7 @@ func TestColorAndNoColorFlagSupport(t *testing.T) {
 		t.Fatalf("expected ExitCodeInternalError (123), got %d", code)
 	}
 	errStr := stderr.String()
-	if !strings.Contains(errStr, "\033[1;31mSyntax error\033[0m") {
+	if !strings.Contains(errStr, "\033[1;31merror ESYNTAX\033[0m") {
 		t.Errorf("expected colored syntax error on stderr, got %q", errStr)
 	}
 
@@ -2604,10 +2604,10 @@ func TestRun_Dml12_Stdin_Errors(t *testing.T) {
 	if code != ExitCodeInternalError {
 		t.Fatalf("expected ExitCodeInternalError (123), got %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") ||
+	if !strings.Contains(stderr.String(), "error EUNIMPL:") ||
 		!strings.Contains(
 			stderr.String(),
-			"Error Unimplemented: dml 1.2 syntax is not supported yet",
+			"dml 1.2 syntax is not supported yet",
 		) {
 		t.Errorf("unexpected stderr: %s", stderr.String())
 	}
@@ -2626,10 +2626,10 @@ func TestRun_Dml12_Code_Errors(t *testing.T) {
 	if code != ExitCodeInternalError {
 		t.Fatalf("expected ExitCodeInternalError (123), got %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") ||
+	if !strings.Contains(stderr.String(), "error EUNIMPL:") ||
 		!strings.Contains(
 			stderr.String(),
-			"Error Unimplemented: dml 1.2 syntax is not supported yet",
+			"dml 1.2 syntax is not supported yet",
 		) {
 		t.Errorf("unexpected stderr: %s", stderr.String())
 	}
@@ -2649,10 +2649,10 @@ func TestRun_Dml12_CheckStdin_Errors(t *testing.T) {
 	if code != ExitCodeInternalError {
 		t.Fatalf("expected ExitCodeInternalError (123), got %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") ||
+	if !strings.Contains(stderr.String(), "error EUNIMPL:") ||
 		!strings.Contains(
 			stderr.String(),
-			"Error Unimplemented: dml 1.2 syntax is not supported yet",
+			"dml 1.2 syntax is not supported yet",
 		) {
 		t.Errorf("unexpected stderr: %s", stderr.String())
 	}
@@ -2945,7 +2945,7 @@ func TestRun_Quiet_Files_Errors(t *testing.T) {
 			stdout.String(),
 		)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") {
+	if !strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error on stderr with -q, got: %s",
 			stderr.String(),
@@ -3209,7 +3209,7 @@ func TestRun_Quiet_Stdin_Errors(t *testing.T) {
 	if code != ExitCodeInternalError {
 		t.Fatalf("expected ExitCodeInternalError (123), got %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") {
+	if !strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error on stderr with -q -, got %s",
 			stderr.String(),
@@ -3273,7 +3273,7 @@ func TestRun_Quiet_Code(t *testing.T) {
 	if code != ExitCodeInternalError {
 		t.Fatalf("expected ExitCodeInternalError (123), got %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Syntax error") {
+	if !strings.Contains(stderr.String(), "error ESYNTAX:") {
 		t.Errorf(
 			"expected syntax error on stderr with -q -c, got %s",
 			stderr.String(),

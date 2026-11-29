@@ -201,11 +201,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	errorListener := dmlex.NewErrorListener(filePath, 0)
 	errorListener.Handler = func(e dmlex.SyntaxErrorInfo) {
-		_, _ = fmt.Fprintf(
-			stderr,
-			"ERROR %s:%d column %d: Syntax error - %s\n",
-			filePath, e.Line, e.Column, e.Msg,
-		)
+		_, _ = fmt.Fprintln(stderr, e.String())
 	}
 	file, err := dmlex.ParseFile(filePath, errorListener)
 	if err != nil {

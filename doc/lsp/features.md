@@ -40,7 +40,7 @@ As soon as you fix the syntax error, the diagnostic clears automatically.
 `dmlsp` targets **DML 1.4**. Opening a file with an earlier language tag (such as `dml 1.2;`) produces a `Warning` diagnostic with code `EUNIMPL` on the version number:
 
 ```dml
-dml 1.2; // Warning [EUNIMPL]: Error Unimplemented: dml 1.2 syntax is not supported yet
+dml 1.2; // Warning [EUNIMPL]: dml 1.2 syntax is not supported yet
 device legacy_dev;
 ```
 

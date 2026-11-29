@@ -24,6 +24,9 @@
 //     JSON serialization support.
 //   - [ErrorListener]: An ANTLR error listener implementation that collects
 //     syntax diagnostics and maps error positions to source lines and columns.
+//   - [SyntaxErrorInfo] and [NewSyntaxErrorInfo]: Interface and constructor
+//     exposing syntax/diagnostic metadata, DML error codes, and standard Go
+//     error/Stringer formatting.
 //   - Context Rules: Typed parse tree nodes (e.g. [DmlContext], [DeviceStatementContext],
 //     [MethodUnifiedContext]) providing strongly typed access to DML AST elements.
 //

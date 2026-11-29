@@ -119,11 +119,14 @@ invalid statement here;
 	if res.Line != 3 {
 		t.Errorf("expected error line 3, got: %d", res.Line)
 	}
-	if res.Column != 0 {
-		t.Errorf("expected error column 0, got: %d", res.Column)
+	if res.Column != 1 {
+		t.Errorf("expected error column 1, got: %d", res.Column)
 	}
-	if !strings.HasPrefix(res.Error, "line 3:0:") {
-		t.Errorf("expected error to start with 'line 3:0:', got: %s", res.Error)
+	if !strings.HasPrefix(res.Error, "3:1: error ESYNTAX:") {
+		t.Errorf(
+			"expected error to start with '3:1: error ESYNTAX:', got: %s",
+			res.Error,
+		)
 	}
 }
 
@@ -143,8 +146,8 @@ device dev {
 	if res.Line != 2 {
 		t.Errorf("expected error line 2, got: %d", res.Line)
 	}
-	if res.Column <= 0 {
-		t.Errorf("expected error column > 0, got: %d", res.Column)
+	if res.Column <= 1 {
+		t.Errorf("expected error column > 1, got: %d", res.Column)
 	}
 }
 

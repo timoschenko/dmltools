@@ -58,12 +58,10 @@ func FormatDML(
 	if len(errorListener.Errors) > 0 {
 		firstErr := errorListener.Errors[0]
 		return FormatResult{
-			Error: fmt.Sprintf(
-				"line %d:%d: %s", firstErr.Line, firstErr.Column, firstErr.Msg,
-			),
-			Line:        firstErr.Line,
-			Column:      firstErr.Column,
-			Length:      firstErr.Length,
+			Error:       firstErr.String(),
+			Line:        firstErr.Line(),
+			Column:      firstErr.Column(),
+			Length:      firstErr.Length(),
 			SyntaxError: true,
 		}
 	}
@@ -71,14 +69,11 @@ func FormatDML(
 	tree := file.Parser.Dml()
 	if len(errorListener.Errors) > 0 {
 		firstErr := errorListener.Errors[0]
-		errStr := fmt.Sprintf(
-			"line %d:%d: %s", firstErr.Line, firstErr.Column, firstErr.Msg,
-		)
 		return FormatResult{
-			Error:       errStr,
-			Line:        firstErr.Line,
-			Column:      firstErr.Column,
-			Length:      firstErr.Length,
+			Error:       firstErr.String(),
+			Line:        firstErr.Line(),
+			Column:      firstErr.Column(),
+			Length:      firstErr.Length(),
 			SyntaxError: true,
 		}
 	}
