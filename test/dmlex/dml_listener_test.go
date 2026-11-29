@@ -151,17 +151,11 @@ func (l *TypedRuleDispatchListener) EnterDml(c *dmlex.DmlContext) {
 	l.record("Dml", c)
 
 	_ = c.DmlTag()
-	_ = c.DmlCode()
-	_ = c.EOF()
-}
-
-func (l *TypedRuleDispatchListener) EnterDmlCode(c *dmlex.DmlCodeContext) {
-	l.record("DmlCode", c)
-
 	_ = c.ProvisionalTag()
 	_ = c.DeviceTag()
 	_ = c.BitorderTag()
 	_ = c.DeviceStatements()
+	_ = c.EOF()
 }
 
 func (l *TypedRuleDispatchListener) EnterDmlTag(c *dmlex.DmlTagContext) {
@@ -591,6 +585,30 @@ func (l *TypedRuleDispatchListener) EnterReturnStatement(
 	_ = c.Initializer()
 }
 
+func (l *TypedRuleDispatchListener) EnterArgumentsList(
+	c *dmlex.ArgumentsListContext,
+) {
+	l.record("ArgumentsList", c)
+
+	_ = c.LPAREN()
+	_ = c.SingleInitializer()
+	_ = c.COMMA()
+	_ = c.SingleInitializerArray()
+	_ = c.RPAREN()
+}
+
+func (l *TypedRuleDispatchListener) EnterObjectElseStatement(
+	c *dmlex.ObjectElseStatementContext,
+) {
+	l.record("ObjectElseStatement", c)
+
+	_ = c.LBRACE()
+	_ = c.AllObjectStatement()
+	_ = c.ObjectStatement(0)
+	_ = c.RBRACE()
+	_ = c.ObjectIf()
+}
+
 func (l *TypedRuleDispatchListener) EnterAssertStatement(
 	c *dmlex.AssertStatementContext,
 ) {
@@ -680,51 +698,186 @@ func (l *TypedRuleDispatchListener) EnterAssignStatement(
 	_ = c.Initializer()
 }
 
-func (l *TypedRuleDispatchListener) EnterFunctionCallExpr(
-	c *dmlex.FunctionCallExprContext,
+func (l *TypedRuleDispatchListener) EnterExpression(
+	c *dmlex.ExpressionContext,
 ) {
-	l.record("FunctionCallExpr", c)
+	l.record("Expression", c)
 
-	_ = c.Expression()
-	_ = c.ArgumentsListEmpty()
-	_ = c.ArgumentsList()
+	_ = c.LogicalOrExpr()
+	_ = c.AllExpression()
+	_ = c.Expression(0)
+	_ = c.QUESTION()
+	_ = c.COLON()
+	_ = c.ALT_QUESTION()
+	_ = c.ALT_COLON()
 }
 
-func (l *TypedRuleDispatchListener) EnterMemberAccessExpr(
-	c *dmlex.MemberAccessExprContext,
+func (l *TypedRuleDispatchListener) EnterLogicalOrExpr(
+	c *dmlex.LogicalOrExprContext,
 ) {
-	l.record("MemberAccessExpr", c)
+	l.record("LogicalOrExpr", c)
 
-	_ = c.Expression()
+	_ = c.AllLogicalAndExpr()
+	_ = c.LogicalAndExpr(0)
+	_ = c.AllOR()
+}
+
+func (l *TypedRuleDispatchListener) EnterLogicalAndExpr(
+	c *dmlex.LogicalAndExprContext,
+) {
+	l.record("LogicalAndExpr", c)
+
+	_ = c.AllBitwiseOrExpr()
+	_ = c.BitwiseOrExpr(0)
+	_ = c.AllAND()
+}
+
+func (l *TypedRuleDispatchListener) EnterBitwiseOrExpr(
+	c *dmlex.BitwiseOrExprContext,
+) {
+	l.record("BitwiseOrExpr", c)
+
+	_ = c.AllBitwiseXorExpr()
+	_ = c.BitwiseXorExpr(0)
+	_ = c.AllBITOR()
+}
+
+func (l *TypedRuleDispatchListener) EnterBitwiseXorExpr(
+	c *dmlex.BitwiseXorExprContext,
+) {
+	l.record("BitwiseXorExpr", c)
+
+	_ = c.AllBitwiseAndExpr()
+	_ = c.BitwiseAndExpr(0)
+	_ = c.AllCARET()
+}
+
+func (l *TypedRuleDispatchListener) EnterBitwiseAndExpr(
+	c *dmlex.BitwiseAndExprContext,
+) {
+	l.record("BitwiseAndExpr", c)
+
+	_ = c.AllEqualityExpr()
+	_ = c.EqualityExpr(0)
+	_ = c.AllBITAND()
+}
+
+func (l *TypedRuleDispatchListener) EnterEqualityExpr(
+	c *dmlex.EqualityExprContext,
+) {
+	l.record("EqualityExpr", c)
+
+	_ = c.GetOp()
+	_ = c.AllRelationalExpr()
+	_ = c.RelationalExpr(0)
+	_ = c.AllEQUAL()
+	_ = c.AllNOTEQUAL()
+}
+
+func (l *TypedRuleDispatchListener) EnterRelationalExpr(
+	c *dmlex.RelationalExprContext,
+) {
+	l.record("RelationalExpr", c)
+
+	_ = c.GetOp()
+	_ = c.AllShiftExpr()
+	_ = c.ShiftExpr(0)
+	_ = c.AllLT()
+	_ = c.AllGT()
+	_ = c.AllLE()
+	_ = c.AllGE()
+}
+
+func (l *TypedRuleDispatchListener) EnterShiftExpr(
+	c *dmlex.ShiftExprContext,
+) {
+	l.record("ShiftExpr", c)
+
+	_ = c.GetOp()
+	_ = c.AllAdditiveExpr()
+	_ = c.AdditiveExpr(0)
+	_ = c.AllLSHIFT()
+	_ = c.AllRSHIFT()
+}
+
+func (l *TypedRuleDispatchListener) EnterAdditiveExpr(
+	c *dmlex.AdditiveExprContext,
+) {
+	l.record("AdditiveExpr", c)
+
+	_ = c.GetOp()
+	_ = c.AllMultiplicativeExpr()
+	_ = c.MultiplicativeExpr(0)
+	_ = c.AllADD()
+	_ = c.AllSUB()
+}
+
+func (l *TypedRuleDispatchListener) EnterMultiplicativeExpr(
+	c *dmlex.MultiplicativeExprContext,
+) {
+	l.record("MultiplicativeExpr", c)
+
+	_ = c.GetOp()
+	_ = c.AllUnaryExpr()
+	_ = c.UnaryExpr(0)
+	_ = c.AllMUL()
+	_ = c.AllDIV()
+	_ = c.AllMOD()
+}
+
+func (l *TypedRuleDispatchListener) EnterPostfixUnaryExpr(
+	c *dmlex.PostfixUnaryExprContext,
+) {
+	l.record("PostfixUnaryExpr", c)
+
+	_ = c.PostfixExpr()
+}
+
+func (l *TypedRuleDispatchListener) EnterPrefixUnaryExpr(
+	c *dmlex.PrefixUnaryExprContext,
+) {
+	l.record("PrefixUnaryExpr", c)
+
+	_ = c.GetOp()
+	_ = c.UnaryExpr()
+}
+
+func (l *TypedRuleDispatchListener) EnterSizeoftypeUnparenExpr(
+	c *dmlex.SizeoftypeUnparenExprContext,
+) {
+	l.record("SizeoftypeUnparenExpr", c)
+
+	_ = c.SIZEOFTYPE()
+	_ = c.Ctypedecl()
+}
+
+func (l *TypedRuleDispatchListener) EnterNewExpr(c *dmlex.NewExprContext) {
+	l.record("NewExpr", c)
+
+	_ = c.NEW()
+	_ = c.Ctypedecl()
+	_ = c.AllExpression()
+}
+
+func (l *TypedRuleDispatchListener) EnterPostfixExpr(
+	c *dmlex.PostfixExprContext,
+) {
+	l.record("PostfixExpr", c)
+
+	_ = c.PrimaryExpr()
 	_ = c.AllExpressionAccessIdent()
 	_ = c.ExpressionAccessIdent(0)
+	_ = c.AllLBRACK()
+	_ = c.AllExpression()
+	_ = c.AllRBRACK()
+	_ = c.AllLPAREN()
+	_ = c.AllRPAREN()
+	_ = c.AllINC()
+	_ = c.AllDEC()
 	_ = c.AllDOT()
-	_ = c.DOT(0)
 	_ = c.AllARROW()
-	_ = c.ARROW(0)
-}
-
-func (l *TypedRuleDispatchListener) EnterArrayAccessExpr(
-	c *dmlex.ArrayAccessExprContext,
-) {
-	l.record("ArrayAccessExpr", c)
-
-	_ = c.AllExpression()
-	_ = c.Expression(0)
-	_ = c.LBRACK()
-	_ = c.RBRACK()
-}
-
-func (l *TypedRuleDispatchListener) EnterBitSliceExpr(
-	c *dmlex.BitSliceExprContext,
-) {
-	l.record("BitSliceExpr", c)
-
-	_ = c.AllExpression()
-	_ = c.Expression(0)
-	_ = c.LBRACK()
-	_ = c.BitSlice()
-	_ = c.RBRACK()
+	_ = c.AllBitSlice()
+	_ = c.AllSingleInitializerArray()
 }
 
 func (l *TypedRuleDispatchListener) EnterCastExpr(c *dmlex.CastExprContext) {
@@ -738,15 +891,100 @@ func (l *TypedRuleDispatchListener) EnterCastExpr(c *dmlex.CastExprContext) {
 	_ = c.RPAREN()
 }
 
-func (l *TypedRuleDispatchListener) EnterTernaryIfExpr(
-	c *dmlex.TernaryIfExprContext,
+func (l *TypedRuleDispatchListener) EnterSizeoftypeParenExpr(
+	c *dmlex.SizeoftypeParenExprContext,
 ) {
-	l.record("TernaryIfExpr", c)
+	l.record("SizeoftypeParenExpr", c)
 
+	_ = c.SIZEOFTYPE()
+	_ = c.LPAREN()
+	_ = c.Ctypedecl()
+	_ = c.RPAREN()
+}
+
+func (l *TypedRuleDispatchListener) EnterParenExpr(c *dmlex.ParenExprContext) {
+	l.record("ParenExpr", c)
+
+	_ = c.LPAREN()
+	_ = c.Expression()
+	_ = c.RPAREN()
+}
+
+func (l *TypedRuleDispatchListener) EnterArrayLiteralExpr(
+	c *dmlex.ArrayLiteralExprContext,
+) {
+	l.record("ArrayLiteralExpr", c)
+
+	_ = c.LBRACK()
+	_ = c.Expression_list()
+	_ = c.RBRACK()
+}
+
+func (l *TypedRuleDispatchListener) EnterEachExpr(c *dmlex.EachExprContext) {
+	l.record("EachExpr", c)
+
+	_ = c.EACH()
+	_ = c.Objident()
+	_ = c.IN()
+	_ = c.LPAREN()
+	_ = c.Expression()
+	_ = c.RPAREN()
+}
+
+func (l *TypedRuleDispatchListener) EnterLiteralAtom(
+	c *dmlex.LiteralAtomContext,
+) {
+	l.record("LiteralAtom", c)
+
+	_ = c.ExpressionIdent()
+}
+
+func (l *TypedRuleDispatchListener) EnterTypeof(c *dmlex.TypeofContext) {
+	l.record("Typeof", c)
+
+	_ = c.TYPEOF()
+	_ = c.TypeofExpr()
+}
+
+func (l *TypedRuleDispatchListener) EnterTypeofPostfixExpr(
+	c *dmlex.TypeofPostfixExprContext,
+) {
+	l.record("TypeofPostfixExpr", c)
+
+	_ = c.PrimaryExpr()
+}
+
+func (l *TypedRuleDispatchListener) EnterTypeofPrefixExpr(
+	c *dmlex.TypeofPrefixExprContext,
+) {
+	l.record("TypeofPrefixExpr", c)
+
+	_ = c.TypeofExpr()
+}
+
+func (l *TypedRuleDispatchListener) EnterTypeofSizeoftypeExpr(
+	c *dmlex.TypeofSizeoftypeExprContext,
+) {
+	l.record("TypeofSizeoftypeExpr", c)
+
+	_ = c.SIZEOFTYPE()
+	_ = c.Ctypedecl()
+}
+
+func (l *TypedRuleDispatchListener) EnterTypeofNewExpr(
+	c *dmlex.TypeofNewExprContext,
+) {
+	l.record("TypeofNewExpr", c)
+
+	_ = c.NEW()
+	_ = c.Ctypedecl()
+}
+
+func (l *TypedRuleDispatchListener) EnterAssignop(c *dmlex.AssignopContext) {
+	l.record("Assignop", c)
+
+	_ = c.GetOp()
 	_ = c.AllExpression()
-	_ = c.Expression(0)
-	_ = c.QUESTION()
-	_ = c.COLON()
 }
 
 func TestDmlListener_VisitAllNodes_SyntaxExample(t *testing.T) {
@@ -837,7 +1075,6 @@ func TestDmlListener_TypedCallbackDispatch(t *testing.T) {
 
 	expectedCallbacks := []string{
 		"Dml",
-		"DmlCode",
 		"DmlTag",
 		"BitorderTag",
 		"ProvisionalTag",
@@ -872,6 +1109,8 @@ func TestDmlListener_TypedCallbackDispatch(t *testing.T) {
 		"ThrowStatement",
 		"TryStatement",
 		"ReturnStatement",
+		"ArgumentsList",
+		"ObjectElseStatement",
 		"AssertStatement",
 		"LogStatement",
 		"WarningStatement",
@@ -879,12 +1118,31 @@ func TestDmlListener_TypedCallbackDispatch(t *testing.T) {
 		"AfterStatement",
 		"SelectStatement",
 		"AssignStatement",
-		"FunctionCallExpr",
-		"MemberAccessExpr",
-		"ArrayAccessExpr",
-		"BitSliceExpr",
+		"Assignop",
+		"Typeof",
+		"TypeofPostfixExpr",
+		"Expression",
+		"LogicalOrExpr",
+		"LogicalAndExpr",
+		"BitwiseOrExpr",
+		"BitwiseXorExpr",
+		"BitwiseAndExpr",
+		"EqualityExpr",
+		"RelationalExpr",
+		"ShiftExpr",
+		"AdditiveExpr",
+		"MultiplicativeExpr",
+		"PostfixUnaryExpr",
+		"PrefixUnaryExpr",
+		"SizeoftypeUnparenExpr",
+		"NewExpr",
+		"PostfixExpr",
 		"CastExpr",
-		"TernaryIfExpr",
+		"SizeoftypeParenExpr",
+		"ParenExpr",
+		"ArrayLiteralExpr",
+		"EachExpr",
+		"LiteralAtom",
 	}
 
 	for _, name := range expectedCallbacks {
@@ -942,7 +1200,6 @@ func TestDmlListener_GrammarRuleCoverage(t *testing.T) {
 	// Verify key core rules are in visited set
 	keyRules := []string{
 		"dml",
-		"dmlCode",
 		"dmlTag",
 		"bitorderTag",
 		"deviceStatements",
@@ -964,7 +1221,23 @@ func TestDmlListener_GrammarRuleCoverage(t *testing.T) {
 		"switchStatement",
 		"forLoopStatement",
 		"assignStatement",
+		"assignop",
+		"typeof",
+		"typeofExpr",
 		"expression",
+		"logicalOrExpr",
+		"logicalAndExpr",
+		"bitwiseOrExpr",
+		"bitwiseXorExpr",
+		"bitwiseAndExpr",
+		"equalityExpr",
+		"relationalExpr",
+		"shiftExpr",
+		"additiveExpr",
+		"multiplicativeExpr",
+		"unaryExpr",
+		"postfixExpr",
+		"primaryExpr",
 	}
 
 	ruleIndexMap := make(map[string]int, totalRules)

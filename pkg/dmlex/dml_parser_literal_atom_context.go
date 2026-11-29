@@ -7,7 +7,7 @@ import (
 )
 
 type LiteralAtomContext struct {
-	ExpressionContext
+	PrimaryExprContext
 }
 
 func (s *LiteralAtomContext) GetRuleContext() antlr.RuleContext {
@@ -45,9 +45,9 @@ func (s *LiteralAtomContext) ExitRule(listener antlr.ParseTreeListener) {
 func NewLiteralAtomContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *LiteralAtomContext {
 	var p = new(LiteralAtomContext)
 
-	InitEmptyExpressionContext(&p.ExpressionContext)
+	InitEmptyPrimaryExprContext(&p.PrimaryExprContext)
 	p.parser = parser
-	p.CopyAll(ctx.(*ExpressionContext))
+	p.CopyAll(ctx.(*PrimaryExprContext))
 
 	return p
 }

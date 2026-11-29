@@ -275,3 +275,68 @@ func TestParseUnion_Issue77(t *testing.T) {
 		})
 	}
 }
+
+func TestParseInRegisterAndField(t *testing.T) {
+	t.Parallel()
+
+	code := "dml 1.4;\n" +
+		"provisional explicit_object_extensions;\n" +
+		"device dev;\n" +
+		"bank b {\n" +
+		"    register r size 4 @ 0x0;\n" +
+		"    in register r size 4 @ 0x0 {\n" +
+		"        field f[i < 2] @ [i];\n" +
+		"        in field f[i < 2] @ [i] {\n" +
+		"            method m() {}\n" +
+		"        }\n" +
+		"    }\n" +
+		"}\n"
+
+	errorListener := dmlex.NewErrorListener("test.dml", 0)
+	input := antlr.NewInputStream(code)
+	file := dmlex.ParseStream(input, errorListener)
+	_ = file.Parser.Dml()
+
+	if len(errorListener.Errors) > 0 {
+		t.Fatalf(
+			"unexpected syntax errors for in register / in field: %v",
+			errorListener.Errors,
+		)
+	}
+}
+
+func TestParseUnbracedHashIf_Rejected(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		code string
+	}{
+		{
+			name: "toplevel-unbraced-hash-if",
+			code: "dml 1.4;\ndevice dev;\n#if (true) param p = 1;\n",
+		},
+		{
+			name: "object-unbraced-hash-if",
+			code: "dml 1.4;\ndevice dev;\nbank b {\n    #if (true) param p = 1;\n}\n",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			errorListener := dmlex.NewErrorListener("test.dml", 0)
+			input := antlr.NewInputStream(tc.code)
+			file := dmlex.ParseStream(input, errorListener)
+			_ = file.Parser.Dml()
+
+			if len(errorListener.Errors) == 0 {
+				t.Fatalf(
+					"expected syntax errors for unbraced #if in %s, got none",
+					tc.name,
+				)
+			}
+		})
+	}
+}

@@ -22,8 +22,8 @@ type ILogStatementContext interface {
 	AllCOMMA() []antlr.TerminalNode
 	COMMA(i int) antlr.TerminalNode
 	LogLevel() ILogLevelContext
-	LogGroup() ILogGroupContext
 	Expression_list_ntc_nonempty() IExpression_list_ntc_nonemptyContext
+	LogGroup() ILogGroupContext
 
 	// IsLogStatementContext differentiates from other interfaces.
 	IsLogStatementContext()
@@ -106,22 +106,6 @@ func (s *LogStatementContext) LogLevel() ILogLevelContext {
 	return t.(ILogLevelContext)
 }
 
-func (s *LogStatementContext) LogGroup() ILogGroupContext {
-	var t antlr.RuleContext
-	for _, ctx := range s.GetChildren() {
-		if _, ok := ctx.(ILogGroupContext); ok {
-			t = ctx.(antlr.RuleContext)
-			break
-		}
-	}
-
-	if t == nil {
-		return nil
-	}
-
-	return t.(ILogGroupContext)
-}
-
 func (s *LogStatementContext) Expression_list_ntc_nonempty() IExpression_list_ntc_nonemptyContext {
 	var t antlr.RuleContext
 	for _, ctx := range s.GetChildren() {
@@ -136,6 +120,22 @@ func (s *LogStatementContext) Expression_list_ntc_nonempty() IExpression_list_nt
 	}
 
 	return t.(IExpression_list_ntc_nonemptyContext)
+}
+
+func (s *LogStatementContext) LogGroup() ILogGroupContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(ILogGroupContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(ILogGroupContext)
 }
 
 func (s *LogStatementContext) GetRuleContext() antlr.RuleContext {

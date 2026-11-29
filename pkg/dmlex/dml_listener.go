@@ -10,9 +10,6 @@ type dmlListener interface {
 	// EnterDml is called when entering the dml production.
 	EnterDml(c *DmlContext)
 
-	// EnterDmlCode is called when entering the dmlCode production.
-	EnterDmlCode(c *DmlCodeContext)
-
 	// EnterDmlTag is called when entering the dmlTag production.
 	EnterDmlTag(c *DmlTagContext)
 
@@ -205,6 +202,18 @@ type dmlListener interface {
 	// EnterTypeof is called when entering the typeof production.
 	EnterTypeof(c *TypeofContext)
 
+	// EnterTypeofPostfixExpr is called when entering the typeofPostfixExpr production.
+	EnterTypeofPostfixExpr(c *TypeofPostfixExprContext)
+
+	// EnterTypeofPrefixExpr is called when entering the typeofPrefixExpr production.
+	EnterTypeofPrefixExpr(c *TypeofPrefixExprContext)
+
+	// EnterTypeofSizeoftypeExpr is called when entering the typeofSizeoftypeExpr production.
+	EnterTypeofSizeoftypeExpr(c *TypeofSizeoftypeExprContext)
+
+	// EnterTypeofNewExpr is called when entering the typeofNewExpr production.
+	EnterTypeofNewExpr(c *TypeofNewExprContext)
+
 	// EnterStructDecls is called when entering the structDecls production.
 	EnterStructDecls(c *StructDeclsContext)
 
@@ -244,95 +253,74 @@ type dmlListener interface {
 	// EnterAssignop is called when entering the assignop production.
 	EnterAssignop(c *AssignopContext)
 
-	// EnterNewExpr is called when entering the newExpr production.
-	EnterNewExpr(c *NewExprContext)
+	// EnterExpression is called when entering the expression production.
+	EnterExpression(c *ExpressionContext)
 
-	// EnterTernaryConstIfExpr is called when entering the ternaryConstIfExpr production.
-	EnterTernaryConstIfExpr(c *TernaryConstIfExprContext)
+	// EnterLogicalOrExpr is called when entering the logicalOrExpr production.
+	EnterLogicalOrExpr(c *LogicalOrExprContext)
 
-	// EnterCastExpr is called when entering the castExpr production.
-	EnterCastExpr(c *CastExprContext)
+	// EnterLogicalAndExpr is called when entering the logicalAndExpr production.
+	EnterLogicalAndExpr(c *LogicalAndExprContext)
 
-	// EnterDefinedExpr is called when entering the definedExpr production.
-	EnterDefinedExpr(c *DefinedExprContext)
+	// EnterBitwiseOrExpr is called when entering the bitwiseOrExpr production.
+	EnterBitwiseOrExpr(c *BitwiseOrExprContext)
 
-	// EnterLogicalExpr is called when entering the logicalExpr production.
-	EnterLogicalExpr(c *LogicalExprContext)
+	// EnterBitwiseXorExpr is called when entering the bitwiseXorExpr production.
+	EnterBitwiseXorExpr(c *BitwiseXorExprContext)
 
-	// EnterBitSliceExpr is called when entering the bitSliceExpr production.
-	EnterBitSliceExpr(c *BitSliceExprContext)
+	// EnterBitwiseAndExpr is called when entering the bitwiseAndExpr production.
+	EnterBitwiseAndExpr(c *BitwiseAndExprContext)
 
-	// EnterEachExpr is called when entering the eachExpr production.
-	EnterEachExpr(c *EachExprContext)
-
-	// EnterAdditiveExpr is called when entering the additiveExpr production.
-	EnterAdditiveExpr(c *AdditiveExprContext)
-
-	// EnterBitwiseNotExpr is called when entering the bitwiseNotExpr production.
-	EnterBitwiseNotExpr(c *BitwiseNotExprContext)
-
-	// EnterParenExpr is called when entering the parenExpr production.
-	EnterParenExpr(c *ParenExprContext)
-
-	// EnterUnaryExpr is called when entering the unaryExpr production.
-	EnterUnaryExpr(c *UnaryExprContext)
-
-	// EnterArrayAccessExpr is called when entering the arrayAccessExpr production.
-	EnterArrayAccessExpr(c *ArrayAccessExprContext)
-
-	// EnterFunctionCallExpr is called when entering the functionCallExpr production.
-	EnterFunctionCallExpr(c *FunctionCallExprContext)
-
-	// EnterMemberAccessExpr is called when entering the memberAccessExpr production.
-	EnterMemberAccessExpr(c *MemberAccessExprContext)
-
-	// EnterTernaryIfExpr is called when entering the ternaryIfExpr production.
-	EnterTernaryIfExpr(c *TernaryIfExprContext)
-
-	// EnterPostIncrementExpr is called when entering the postIncrementExpr production.
-	EnterPostIncrementExpr(c *PostIncrementExprContext)
+	// EnterEqualityExpr is called when entering the equalityExpr production.
+	EnterEqualityExpr(c *EqualityExprContext)
 
 	// EnterRelationalExpr is called when entering the relationalExpr production.
 	EnterRelationalExpr(c *RelationalExprContext)
 
-	// EnterPreIncrementExpr is called when entering the preIncrementExpr production.
-	EnterPreIncrementExpr(c *PreIncrementExprContext)
-
-	// EnterSizeoftypeExpr is called when entering the sizeoftypeExpr production.
-	EnterSizeoftypeExpr(c *SizeoftypeExprContext)
-
 	// EnterShiftExpr is called when entering the shiftExpr production.
 	EnterShiftExpr(c *ShiftExprContext)
 
-	// EnterAddressofExpr is called when entering the addressofExpr production.
-	EnterAddressofExpr(c *AddressofExprContext)
-
-	// EnterBitwiseExpr is called when entering the bitwiseExpr production.
-	EnterBitwiseExpr(c *BitwiseExprContext)
-
-	// EnterSizeofExpr is called when entering the sizeofExpr production.
-	EnterSizeofExpr(c *SizeofExprContext)
-
-	// EnterLiteralAtom is called when entering the literalAtom production.
-	EnterLiteralAtom(c *LiteralAtomContext)
-
-	// EnterNotExpr is called when entering the notExpr production.
-	EnterNotExpr(c *NotExprContext)
-
-	// EnterDerefExpr is called when entering the derefExpr production.
-	EnterDerefExpr(c *DerefExprContext)
-
-	// EnterStringifyExpr is called when entering the stringifyExpr production.
-	EnterStringifyExpr(c *StringifyExprContext)
-
-	// EnterArrayLiteralExpr is called when entering the arrayLiteralExpr production.
-	EnterArrayLiteralExpr(c *ArrayLiteralExprContext)
+	// EnterAdditiveExpr is called when entering the additiveExpr production.
+	EnterAdditiveExpr(c *AdditiveExprContext)
 
 	// EnterMultiplicativeExpr is called when entering the multiplicativeExpr production.
 	EnterMultiplicativeExpr(c *MultiplicativeExprContext)
 
-	// EnterEqualityExpr is called when entering the equalityExpr production.
-	EnterEqualityExpr(c *EqualityExprContext)
+	// EnterPostfixUnaryExpr is called when entering the postfixUnaryExpr production.
+	EnterPostfixUnaryExpr(c *PostfixUnaryExprContext)
+
+	// EnterPrefixUnaryExpr is called when entering the prefixUnaryExpr production.
+	EnterPrefixUnaryExpr(c *PrefixUnaryExprContext)
+
+	// EnterSizeoftypeUnparenExpr is called when entering the sizeoftypeUnparenExpr production.
+	EnterSizeoftypeUnparenExpr(c *SizeoftypeUnparenExprContext)
+
+	// EnterNewExpr is called when entering the newExpr production.
+	EnterNewExpr(c *NewExprContext)
+
+	// EnterPostfixExpr is called when entering the postfixExpr production.
+	EnterPostfixExpr(c *PostfixExprContext)
+
+	// EnterCastExpr is called when entering the castExpr production.
+	EnterCastExpr(c *CastExprContext)
+
+	// EnterStringifyExpr is called when entering the stringifyExpr production.
+	EnterStringifyExpr(c *StringifyExprContext)
+
+	// EnterEachExpr is called when entering the eachExpr production.
+	EnterEachExpr(c *EachExprContext)
+
+	// EnterSizeoftypeParenExpr is called when entering the sizeoftypeParenExpr production.
+	EnterSizeoftypeParenExpr(c *SizeoftypeParenExprContext)
+
+	// EnterParenExpr is called when entering the parenExpr production.
+	EnterParenExpr(c *ParenExprContext)
+
+	// EnterArrayLiteralExpr is called when entering the arrayLiteralExpr production.
+	EnterArrayLiteralExpr(c *ArrayLiteralExprContext)
+
+	// EnterLiteralAtom is called when entering the literalAtom production.
+	EnterLiteralAtom(c *LiteralAtomContext)
 
 	// EnterNumericLiteral is called when entering the numericLiteral production.
 	EnterNumericLiteral(c *NumericLiteralContext)
@@ -348,9 +336,6 @@ type dmlListener interface {
 
 	// EnterUtf8_sconst is called when entering the utf8_sconst production.
 	EnterUtf8_sconst(c *Utf8_sconstContext)
-
-	// EnterTypeoparg is called when entering the typeoparg production.
-	EnterTypeoparg(c *TypeopargContext)
 
 	// EnterEndianflag is called when entering the endianflag production.
 	EnterEndianflag(c *EndianflagContext)
@@ -387,9 +372,6 @@ type dmlListener interface {
 
 	// EnterArgumentsList is called when entering the argumentsList production.
 	EnterArgumentsList(c *ArgumentsListContext)
-
-	// EnterArgumentsListEmpty is called when entering the argumentsListEmpty production.
-	EnterArgumentsListEmpty(c *ArgumentsListEmptyContext)
 
 	// EnterStatement is called when entering the statement production.
 	EnterStatement(c *StatementContext)
@@ -531,9 +513,6 @@ type dmlListener interface {
 
 	// ExitDml is called when exiting the dml production.
 	ExitDml(c *DmlContext)
-
-	// ExitDmlCode is called when exiting the dmlCode production.
-	ExitDmlCode(c *DmlCodeContext)
 
 	// ExitDmlTag is called when exiting the dmlTag production.
 	ExitDmlTag(c *DmlTagContext)
@@ -727,6 +706,18 @@ type dmlListener interface {
 	// ExitTypeof is called when exiting the typeof production.
 	ExitTypeof(c *TypeofContext)
 
+	// ExitTypeofPostfixExpr is called when exiting the typeofPostfixExpr production.
+	ExitTypeofPostfixExpr(c *TypeofPostfixExprContext)
+
+	// ExitTypeofPrefixExpr is called when exiting the typeofPrefixExpr production.
+	ExitTypeofPrefixExpr(c *TypeofPrefixExprContext)
+
+	// ExitTypeofSizeoftypeExpr is called when exiting the typeofSizeoftypeExpr production.
+	ExitTypeofSizeoftypeExpr(c *TypeofSizeoftypeExprContext)
+
+	// ExitTypeofNewExpr is called when exiting the typeofNewExpr production.
+	ExitTypeofNewExpr(c *TypeofNewExprContext)
+
 	// ExitStructDecls is called when exiting the structDecls production.
 	ExitStructDecls(c *StructDeclsContext)
 
@@ -766,95 +757,74 @@ type dmlListener interface {
 	// ExitAssignop is called when exiting the assignop production.
 	ExitAssignop(c *AssignopContext)
 
-	// ExitNewExpr is called when exiting the newExpr production.
-	ExitNewExpr(c *NewExprContext)
+	// ExitExpression is called when exiting the expression production.
+	ExitExpression(c *ExpressionContext)
 
-	// ExitTernaryConstIfExpr is called when exiting the ternaryConstIfExpr production.
-	ExitTernaryConstIfExpr(c *TernaryConstIfExprContext)
+	// ExitLogicalOrExpr is called when exiting the logicalOrExpr production.
+	ExitLogicalOrExpr(c *LogicalOrExprContext)
 
-	// ExitCastExpr is called when exiting the castExpr production.
-	ExitCastExpr(c *CastExprContext)
+	// ExitLogicalAndExpr is called when exiting the logicalAndExpr production.
+	ExitLogicalAndExpr(c *LogicalAndExprContext)
 
-	// ExitDefinedExpr is called when exiting the definedExpr production.
-	ExitDefinedExpr(c *DefinedExprContext)
+	// ExitBitwiseOrExpr is called when exiting the bitwiseOrExpr production.
+	ExitBitwiseOrExpr(c *BitwiseOrExprContext)
 
-	// ExitLogicalExpr is called when exiting the logicalExpr production.
-	ExitLogicalExpr(c *LogicalExprContext)
+	// ExitBitwiseXorExpr is called when exiting the bitwiseXorExpr production.
+	ExitBitwiseXorExpr(c *BitwiseXorExprContext)
 
-	// ExitBitSliceExpr is called when exiting the bitSliceExpr production.
-	ExitBitSliceExpr(c *BitSliceExprContext)
+	// ExitBitwiseAndExpr is called when exiting the bitwiseAndExpr production.
+	ExitBitwiseAndExpr(c *BitwiseAndExprContext)
 
-	// ExitEachExpr is called when exiting the eachExpr production.
-	ExitEachExpr(c *EachExprContext)
-
-	// ExitAdditiveExpr is called when exiting the additiveExpr production.
-	ExitAdditiveExpr(c *AdditiveExprContext)
-
-	// ExitBitwiseNotExpr is called when exiting the bitwiseNotExpr production.
-	ExitBitwiseNotExpr(c *BitwiseNotExprContext)
-
-	// ExitParenExpr is called when exiting the parenExpr production.
-	ExitParenExpr(c *ParenExprContext)
-
-	// ExitUnaryExpr is called when exiting the unaryExpr production.
-	ExitUnaryExpr(c *UnaryExprContext)
-
-	// ExitArrayAccessExpr is called when exiting the arrayAccessExpr production.
-	ExitArrayAccessExpr(c *ArrayAccessExprContext)
-
-	// ExitFunctionCallExpr is called when exiting the functionCallExpr production.
-	ExitFunctionCallExpr(c *FunctionCallExprContext)
-
-	// ExitMemberAccessExpr is called when exiting the memberAccessExpr production.
-	ExitMemberAccessExpr(c *MemberAccessExprContext)
-
-	// ExitTernaryIfExpr is called when exiting the ternaryIfExpr production.
-	ExitTernaryIfExpr(c *TernaryIfExprContext)
-
-	// ExitPostIncrementExpr is called when exiting the postIncrementExpr production.
-	ExitPostIncrementExpr(c *PostIncrementExprContext)
+	// ExitEqualityExpr is called when exiting the equalityExpr production.
+	ExitEqualityExpr(c *EqualityExprContext)
 
 	// ExitRelationalExpr is called when exiting the relationalExpr production.
 	ExitRelationalExpr(c *RelationalExprContext)
 
-	// ExitPreIncrementExpr is called when exiting the preIncrementExpr production.
-	ExitPreIncrementExpr(c *PreIncrementExprContext)
-
-	// ExitSizeoftypeExpr is called when exiting the sizeoftypeExpr production.
-	ExitSizeoftypeExpr(c *SizeoftypeExprContext)
-
 	// ExitShiftExpr is called when exiting the shiftExpr production.
 	ExitShiftExpr(c *ShiftExprContext)
 
-	// ExitAddressofExpr is called when exiting the addressofExpr production.
-	ExitAddressofExpr(c *AddressofExprContext)
-
-	// ExitBitwiseExpr is called when exiting the bitwiseExpr production.
-	ExitBitwiseExpr(c *BitwiseExprContext)
-
-	// ExitSizeofExpr is called when exiting the sizeofExpr production.
-	ExitSizeofExpr(c *SizeofExprContext)
-
-	// ExitLiteralAtom is called when exiting the literalAtom production.
-	ExitLiteralAtom(c *LiteralAtomContext)
-
-	// ExitNotExpr is called when exiting the notExpr production.
-	ExitNotExpr(c *NotExprContext)
-
-	// ExitDerefExpr is called when exiting the derefExpr production.
-	ExitDerefExpr(c *DerefExprContext)
-
-	// ExitStringifyExpr is called when exiting the stringifyExpr production.
-	ExitStringifyExpr(c *StringifyExprContext)
-
-	// ExitArrayLiteralExpr is called when exiting the arrayLiteralExpr production.
-	ExitArrayLiteralExpr(c *ArrayLiteralExprContext)
+	// ExitAdditiveExpr is called when exiting the additiveExpr production.
+	ExitAdditiveExpr(c *AdditiveExprContext)
 
 	// ExitMultiplicativeExpr is called when exiting the multiplicativeExpr production.
 	ExitMultiplicativeExpr(c *MultiplicativeExprContext)
 
-	// ExitEqualityExpr is called when exiting the equalityExpr production.
-	ExitEqualityExpr(c *EqualityExprContext)
+	// ExitPostfixUnaryExpr is called when exiting the postfixUnaryExpr production.
+	ExitPostfixUnaryExpr(c *PostfixUnaryExprContext)
+
+	// ExitPrefixUnaryExpr is called when exiting the prefixUnaryExpr production.
+	ExitPrefixUnaryExpr(c *PrefixUnaryExprContext)
+
+	// ExitSizeoftypeUnparenExpr is called when exiting the sizeoftypeUnparenExpr production.
+	ExitSizeoftypeUnparenExpr(c *SizeoftypeUnparenExprContext)
+
+	// ExitNewExpr is called when exiting the newExpr production.
+	ExitNewExpr(c *NewExprContext)
+
+	// ExitPostfixExpr is called when exiting the postfixExpr production.
+	ExitPostfixExpr(c *PostfixExprContext)
+
+	// ExitCastExpr is called when exiting the castExpr production.
+	ExitCastExpr(c *CastExprContext)
+
+	// ExitStringifyExpr is called when exiting the stringifyExpr production.
+	ExitStringifyExpr(c *StringifyExprContext)
+
+	// ExitEachExpr is called when exiting the eachExpr production.
+	ExitEachExpr(c *EachExprContext)
+
+	// ExitSizeoftypeParenExpr is called when exiting the sizeoftypeParenExpr production.
+	ExitSizeoftypeParenExpr(c *SizeoftypeParenExprContext)
+
+	// ExitParenExpr is called when exiting the parenExpr production.
+	ExitParenExpr(c *ParenExprContext)
+
+	// ExitArrayLiteralExpr is called when exiting the arrayLiteralExpr production.
+	ExitArrayLiteralExpr(c *ArrayLiteralExprContext)
+
+	// ExitLiteralAtom is called when exiting the literalAtom production.
+	ExitLiteralAtom(c *LiteralAtomContext)
 
 	// ExitNumericLiteral is called when exiting the numericLiteral production.
 	ExitNumericLiteral(c *NumericLiteralContext)
@@ -870,9 +840,6 @@ type dmlListener interface {
 
 	// ExitUtf8_sconst is called when exiting the utf8_sconst production.
 	ExitUtf8_sconst(c *Utf8_sconstContext)
-
-	// ExitTypeoparg is called when exiting the typeoparg production.
-	ExitTypeoparg(c *TypeopargContext)
 
 	// ExitEndianflag is called when exiting the endianflag production.
 	ExitEndianflag(c *EndianflagContext)
@@ -909,9 +876,6 @@ type dmlListener interface {
 
 	// ExitArgumentsList is called when exiting the argumentsList production.
 	ExitArgumentsList(c *ArgumentsListContext)
-
-	// ExitArgumentsListEmpty is called when exiting the argumentsListEmpty production.
-	ExitArgumentsListEmpty(c *ArgumentsListEmptyContext)
 
 	// ExitStatement is called when exiting the statement production.
 	ExitStatement(c *StatementContext)

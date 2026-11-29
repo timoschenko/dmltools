@@ -17,6 +17,7 @@ type IParamContext interface {
 	PARAM() antlr.TerminalNode
 	Objident() IObjidentContext
 	SEMI() antlr.TerminalNode
+	AUTO() antlr.TerminalNode
 	COLON() antlr.TerminalNode
 	Ctypedecl() ICtypedeclContext
 	Expression() IExpressionContext
@@ -24,7 +25,6 @@ type IParamContext interface {
 	DEFAULT_NEW() antlr.TerminalNode
 	ASSIGN() antlr.TerminalNode
 	DEFAULT() antlr.TerminalNode
-	AUTO() antlr.TerminalNode
 
 	// IsParamContext differentiates from other interfaces.
 	IsParamContext()
@@ -61,6 +61,10 @@ func (s *ParamContext) Objident() IObjidentContext {
 
 func (s *ParamContext) SEMI() antlr.TerminalNode {
 	return s.GetToken(dmlParserSEMI, 0)
+}
+
+func (s *ParamContext) AUTO() antlr.TerminalNode {
+	return s.GetToken(dmlParserAUTO, 0)
 }
 
 func (s *ParamContext) COLON() antlr.TerminalNode {
@@ -113,10 +117,6 @@ func (s *ParamContext) ASSIGN() antlr.TerminalNode {
 
 func (s *ParamContext) DEFAULT() antlr.TerminalNode {
 	return s.GetToken(dmlParserDEFAULT, 0)
-}
-
-func (s *ParamContext) AUTO() antlr.TerminalNode {
-	return s.GetToken(dmlParserAUTO, 0)
 }
 
 func (s *ParamContext) GetRuleContext() antlr.RuleContext {

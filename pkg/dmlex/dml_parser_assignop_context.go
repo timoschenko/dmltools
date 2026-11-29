@@ -13,6 +13,12 @@ type IAssignopContext interface {
 	// GetParser returns the parser.
 	GetParser() antlr.Parser
 
+	// GetOp returns the op token.
+	GetOp() antlr.Token
+
+	// SetOp sets the op token.
+	SetOp(antlr.Token)
+
 	// Getter signatures
 	AllExpression() []IExpressionContext
 	Expression(i int) IExpressionContext
@@ -34,11 +40,16 @@ type IAssignopContext interface {
 type AssignopContext struct {
 	antlr.BaseParserRuleContext
 	parser antlr.Parser
+	op     antlr.Token
 }
 
 func (*AssignopContext) IsAssignopContext() {}
 
 func (s *AssignopContext) GetParser() antlr.Parser { return s.parser }
+
+func (s *AssignopContext) GetOp() antlr.Token { return s.op }
+
+func (s *AssignopContext) SetOp(v antlr.Token) { s.op = v }
 
 func (s *AssignopContext) AllExpression() []IExpressionContext {
 	children := s.GetChildren()

@@ -6,33 +6,61 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
-type MultiplicativeExprContext struct {
-	ExpressionContext
-	op antlr.Token
+// IMultiplicativeExprContext is an interface to support dynamic dispatch.
+type IMultiplicativeExprContext interface {
+	antlr.ParserRuleContext
+
+	// GetParser returns the parser.
+	GetParser() antlr.Parser
+
+	// GetOp returns the op token.
+	GetOp() antlr.Token
+
+	// SetOp sets the op token.
+	SetOp(antlr.Token)
+
+	// Getter signatures
+	AllUnaryExpr() []IUnaryExprContext
+	UnaryExpr(i int) IUnaryExprContext
+	AllMUL() []antlr.TerminalNode
+	MUL(i int) antlr.TerminalNode
+	AllDIV() []antlr.TerminalNode
+	DIV(i int) antlr.TerminalNode
+	AllMOD() []antlr.TerminalNode
+	MOD(i int) antlr.TerminalNode
+
+	// IsMultiplicativeExprContext differentiates from other interfaces.
+	IsMultiplicativeExprContext()
 }
+
+type MultiplicativeExprContext struct {
+	antlr.BaseParserRuleContext
+	parser antlr.Parser
+	op     antlr.Token
+}
+
+func (*MultiplicativeExprContext) IsMultiplicativeExprContext() {}
+
+func (s *MultiplicativeExprContext) GetParser() antlr.Parser { return s.parser }
 
 func (s *MultiplicativeExprContext) GetOp() antlr.Token { return s.op }
 
 func (s *MultiplicativeExprContext) SetOp(v antlr.Token) { s.op = v }
 
-func (s *MultiplicativeExprContext) GetRuleContext() antlr.RuleContext {
-	return s
-}
-
-func (s *MultiplicativeExprContext) AllExpression() []IExpressionContext {
+func (s *MultiplicativeExprContext) AllUnaryExpr() []IUnaryExprContext {
 	children := s.GetChildren()
 	len := 0
 	for _, ctx := range children {
-		if _, ok := ctx.(IExpressionContext); ok {
+		if _, ok := ctx.(IUnaryExprContext); ok {
 			len++
 		}
 	}
 
-	tst := make([]IExpressionContext, len)
+	tst := make([]IUnaryExprContext, len)
 	i := 0
 	for _, ctx := range children {
-		if t, ok := ctx.(IExpressionContext); ok {
-			tst[i] = t.(IExpressionContext)
+		if t, ok := ctx.(IUnaryExprContext); ok {
+			tst[i] = t.(IUnaryExprContext)
 			i++
 		}
 	}
@@ -40,11 +68,11 @@ func (s *MultiplicativeExprContext) AllExpression() []IExpressionContext {
 	return tst
 }
 
-func (s *MultiplicativeExprContext) Expression(i int) IExpressionContext {
+func (s *MultiplicativeExprContext) UnaryExpr(i int) IUnaryExprContext {
 	var t antlr.RuleContext
 	j := 0
 	for _, ctx := range s.GetChildren() {
-		if _, ok := ctx.(IExpressionContext); ok {
+		if _, ok := ctx.(IUnaryExprContext); ok {
 			if j == i {
 				t = ctx.(antlr.RuleContext)
 				break
@@ -57,19 +85,39 @@ func (s *MultiplicativeExprContext) Expression(i int) IExpressionContext {
 		return nil
 	}
 
-	return t.(IExpressionContext)
+	return t.(IUnaryExprContext)
 }
 
-func (s *MultiplicativeExprContext) MUL() antlr.TerminalNode {
-	return s.GetToken(dmlParserMUL, 0)
+func (s *MultiplicativeExprContext) AllMUL() []antlr.TerminalNode {
+	return s.GetTokens(dmlParserMUL)
 }
 
-func (s *MultiplicativeExprContext) DIV() antlr.TerminalNode {
-	return s.GetToken(dmlParserDIV, 0)
+func (s *MultiplicativeExprContext) MUL(i int) antlr.TerminalNode {
+	return s.GetToken(dmlParserMUL, i)
 }
 
-func (s *MultiplicativeExprContext) MOD() antlr.TerminalNode {
-	return s.GetToken(dmlParserMOD, 0)
+func (s *MultiplicativeExprContext) AllDIV() []antlr.TerminalNode {
+	return s.GetTokens(dmlParserDIV)
+}
+
+func (s *MultiplicativeExprContext) DIV(i int) antlr.TerminalNode {
+	return s.GetToken(dmlParserDIV, i)
+}
+
+func (s *MultiplicativeExprContext) AllMOD() []antlr.TerminalNode {
+	return s.GetTokens(dmlParserMOD)
+}
+
+func (s *MultiplicativeExprContext) MOD(i int) antlr.TerminalNode {
+	return s.GetToken(dmlParserMOD, i)
+}
+
+func (s *MultiplicativeExprContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *MultiplicativeExprContext) ToStringTree(ruleNames []string, recog antlr.Recognizer) string {
+	return antlr.TreesStringTree(s, ruleNames, recog)
 }
 
 func (s *MultiplicativeExprContext) EnterRule(listener antlr.ParseTreeListener) {
@@ -84,12 +132,25 @@ func (s *MultiplicativeExprContext) ExitRule(listener antlr.ParseTreeListener) {
 	}
 }
 
-func NewMultiplicativeExprContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *MultiplicativeExprContext {
+func NewEmptyMultiplicativeExprContext() *MultiplicativeExprContext {
+	var p = new(MultiplicativeExprContext)
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, nil, -1)
+	p.RuleIndex = dmlParserRULE_multiplicativeExpr
+	return p
+}
+
+func InitEmptyMultiplicativeExprContext(p *MultiplicativeExprContext) {
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, nil, -1)
+	p.RuleIndex = dmlParserRULE_multiplicativeExpr
+}
+
+func NewMultiplicativeExprContext(parser antlr.Parser, parent antlr.ParserRuleContext, invokingState int) *MultiplicativeExprContext {
 	var p = new(MultiplicativeExprContext)
 
-	InitEmptyExpressionContext(&p.ExpressionContext)
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, parent, invokingState)
+
 	p.parser = parser
-	p.CopyAll(ctx.(*ExpressionContext))
+	p.RuleIndex = dmlParserRULE_multiplicativeExpr
 
 	return p
 }

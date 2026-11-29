@@ -60,6 +60,13 @@ func TestPrintObjectDecl_Register(t *testing.T) {
 			lineCap:  80,
 			pc:       func(f func()) { f() },
 		},
+		{
+			name:     "08-in-register-extension",
+			code:     "in   register   my_reg   size   4   @   0x10   {   param   val   =   1 ;   }\n",
+			expected: "in register my_reg size 4 @ 0x10 {\n    param val = 1;\n}\n",
+			lineCap:  80,
+			pc:       func(f func()) { f() },
+		},
 	}
 
 	runPrinterTestsuite(t, runPrinterTestCase, testCases, 40)

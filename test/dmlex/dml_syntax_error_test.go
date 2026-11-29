@@ -280,7 +280,7 @@ func TestDml14ESyntax(t *testing.T) {
 			code:    "bank b[j in 0..1];",
 			dmlcTip: "error ESYNTAX: syntax error at 'in'",
 			expected: []dmlex.SyntaxErrorInfo{
-				syntaxErr(3, 10, "in", "syntax error at 'j in'"),
+				syntaxErr(3, 10, "in", "syntax error at 'in' expecting '<'"),
 			},
 		},
 		{
@@ -336,7 +336,12 @@ func TestDml14ESyntax(t *testing.T) {
 			code:    "param signed;",
 			dmlcTip: "error ESYNTAX: syntax error at 'signed'",
 			expected: []dmlex.SyntaxErrorInfo{
-				syntaxErr(3, 7, "signed", "syntax error at 'param signed'"),
+				syntaxErr(
+					3,
+					7,
+					"signed",
+					"syntax error at 'signed' expecting <identifier>",
+				),
 			},
 		},
 		{
@@ -418,7 +423,12 @@ func TestDml14ESyntax(t *testing.T) {
 			code:    "param this;",
 			dmlcTip: "error ESYNTAX: syntax error at 'this'",
 			expected: []dmlex.SyntaxErrorInfo{
-				syntaxErr(3, 7, "this", "syntax error at 'param this'"),
+				syntaxErr(
+					3,
+					7,
+					"this",
+					"syntax error at 'this' expecting <identifier>",
+				),
 			},
 		},
 		{
@@ -1103,7 +1113,7 @@ func TestDml14SyntaxErrorCategories(t *testing.T) {
 					3,
 					1,
 					"else",
-					"syntax error at 'else' expecting <declaration>",
+					"extraneous input 'else' expecting <declaration>",
 				),
 			},
 		},
@@ -1193,8 +1203,9 @@ func TestDml14SyntaxErrorCategories(t *testing.T) {
 		{
 			name: "object_hash_if_condition_assignop",
 			code: "bank b {\n" +
-				"    #if (a += b)\n" +
+				"    #if (a += b) {\n" +
 				"        param p = 1;\n" +
+				"    }\n" +
 				"}",
 			dmlcTip: "error ESYNTAX: syntax error at '+='",
 			expected: []dmlex.SyntaxErrorInfo{
@@ -1334,17 +1345,18 @@ func TestDml14SyntaxErrorCategories(t *testing.T) {
 		{
 			name: "object_context_hash_else_without_hash",
 			code: "bank b {\n" +
-				"    #if (false)\n" +
+				"    #if (false) {\n" +
 				"        param p = 1;\n" +
-				"    else\n" +
+				"    } else {\n" +
 				"        param p = 2;\n" +
+				"    }\n" +
 				"}",
 			dmlcTip: "error ESYNTAX: syntax error at 'else': " +
 				"invalid 'else', use '#else'",
 			expected: []dmlex.SyntaxErrorInfo{
 				syntaxErr(
 					6,
-					5,
+					7,
 					"else",
 					"syntax error at 'else' invalid 'else', use '#else'",
 				),

@@ -287,3 +287,51 @@ func TestDeviceDeclarationCategory(t *testing.T) {
 		t.Errorf("Message() = %q, want %q", el.Errors[0].Message(), want)
 	}
 }
+
+func TestTopLevelHeaderTokensCollapsedIntoDeclaration(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		code string
+	}{
+		{
+			name: "before_dml_tag",
+			code: "struct x { int i; }",
+		},
+		{
+			name: "after_dml_tag",
+			code: "dml 1.4;\nstruct x { int i; }",
+		},
+		{
+			name: "after_device_tag",
+			code: "dml 1.4;\ndevice test;\nstruct x { int i; }",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			el := dmlex.NewErrorListener("test.dml", 0)
+			file := dmlex.ParseStream(antlr.NewInputStream(tc.code), el)
+			_ = file.Parser.Dml()
+
+			if len(el.Errors) != 1 {
+				t.Fatalf(
+					"expected 1 error, got %d: %v",
+					len(el.Errors),
+					el.Errors,
+				)
+			}
+			want := "syntax error at 'struct' expecting <declaration>"
+			if el.Errors[0].Message() != want {
+				t.Errorf(
+					"Message() = %q, want %q",
+					el.Errors[0].Message(),
+					want,
+				)
+			}
+		})
+	}
+}

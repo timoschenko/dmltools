@@ -7,7 +7,7 @@ import (
 )
 
 type ParenExprContext struct {
-	ExpressionContext
+	PrimaryExprContext
 }
 
 func (s *ParenExprContext) GetRuleContext() antlr.RuleContext {
@@ -53,9 +53,9 @@ func (s *ParenExprContext) ExitRule(listener antlr.ParseTreeListener) {
 func NewParenExprContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *ParenExprContext {
 	var p = new(ParenExprContext)
 
-	InitEmptyExpressionContext(&p.ExpressionContext)
+	InitEmptyPrimaryExprContext(&p.PrimaryExprContext)
 	p.parser = parser
-	p.CopyAll(ctx.(*ExpressionContext))
+	p.CopyAll(ctx.(*PrimaryExprContext))
 
 	return p
 }

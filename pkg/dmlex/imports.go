@@ -39,17 +39,12 @@ func ExtractDmlFileMeta(
 		return false, 0, 0, nil
 	}
 
-	codeCtx := dmlCtx.DmlCode()
-	if codeCtx == nil {
-		return false, 0, 0, nil
-	}
-
 	var (
 		hasDevice bool
 		devLine   int
 		devCol    int
 	)
-	if devTag := codeCtx.DeviceTag(); devTag != nil {
+	if devTag := dmlCtx.DeviceTag(); devTag != nil {
 		hasDevice = true
 		if tok := devTag.GetStart(); tok != nil {
 			devLine = tok.GetLine()
@@ -58,7 +53,7 @@ func ExtractDmlFileMeta(
 	}
 
 	var imports []ImportRef
-	collectImportsFromStatements(codeCtx.DeviceStatements(), &imports)
+	collectImportsFromStatements(dmlCtx.DeviceStatements(), &imports)
 
 	return hasDevice, devLine, devCol, imports
 }

@@ -15,6 +15,8 @@ type IArgumentsListContext interface {
 
 	// Getter signatures
 	LPAREN() antlr.TerminalNode
+	SingleInitializer() ISingleInitializerContext
+	COMMA() antlr.TerminalNode
 	SingleInitializerArray() ISingleInitializerArrayContext
 	RPAREN() antlr.TerminalNode
 
@@ -33,6 +35,26 @@ func (s *ArgumentsListContext) GetParser() antlr.Parser { return s.parser }
 
 func (s *ArgumentsListContext) LPAREN() antlr.TerminalNode {
 	return s.GetToken(dmlParserLPAREN, 0)
+}
+
+func (s *ArgumentsListContext) SingleInitializer() ISingleInitializerContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(ISingleInitializerContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(ISingleInitializerContext)
+}
+
+func (s *ArgumentsListContext) COMMA() antlr.TerminalNode {
+	return s.GetToken(dmlParserCOMMA, 0)
 }
 
 func (s *ArgumentsListContext) SingleInitializerArray() ISingleInitializerArrayContext {

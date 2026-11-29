@@ -962,3 +962,114 @@ func TestSemanticTokensConcurrentAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestSemanticTokensStratifiedExpressions(t *testing.T) {
+	dir := t.TempDir()
+	h := initSyncHarness(t, dir)
+	docURI := uri.File(filepath.Join(dir, "stratified.dml"))
+
+	content := strings.Join([]string{
+		"dml 1.4;",
+		"device my_dev;",
+		"loggroup lg_decl;",
+		"typedef struct s { uint32 f; } s_t;",
+		"bank regs[i < 2] {",
+		"    register r size 4 {",
+		"        param p = 1;",
+		"        method m() {}",
+		"    }",
+		"}",
+		"typedef typeof *dev.regs->r r_alias_t;",
+		"typedef typeof dev.regs[0].r r_arr_alias_t;",
+		"typedef typeof new s_t[2].f new_alias_t;",
+		"method run() {",
+		"    local struct s st;",
+		"    local typeof st x_unparen;",
+		"    local typeof dev.regs.missing_f u_unparen;",
+		"    local uint32 a = regs[0].r.p;",
+		"    local uint32 b = (dev.regs).r.m();",
+		"    local uint32 c = regs[0].r[3:0].sliced;",
+		"    (st).missing_call();",
+		"    st.f++;",
+		"    new s_t.f;",
+		"    new s_t[2].m();",
+		"    log info, 1, lg_decl: \"a\";",
+		"    log info, 1, lg_undecl: \"b\";",
+		"}",
+	}, "\n") + "\n"
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	openAndWait(t, ctx, h, docURI, content)
+
+	res, err := h.client.SemanticTokensFull(ctx, &protocol.SemanticTokensParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+	})
+	if err != nil {
+		t.Fatalf("SemanticTokensFull failed: %v", err)
+	}
+
+	toks := decodeSemanticTokens(t, res.Data, content)
+
+	lUnparen := lineOfText(t, content, "local typeof st")
+	assertToken(t, toks, lUnparen, "typeof", "keyword")
+	assertToken(t, toks, lUnparen, "st", "variable")
+
+	lTypeofChain := lineOfText(t, content, "typedef typeof *dev.regs->r")
+	assertToken(t, toks, lTypeofChain, "dev", "variable", "defaultLibrary")
+	assertToken(t, toks, lTypeofChain, "regs", "class")
+	assertToken(t, toks, lTypeofChain, "r", "class")
+	assertToken(t, toks, lTypeofChain, "r_alias_t", "type", "definition")
+
+	lTypeofArr := lineOfText(t, content, "typedef typeof dev.regs[0].r")
+	assertToken(t, toks, lTypeofArr, "dev", "variable", "defaultLibrary")
+	assertToken(t, toks, lTypeofArr, "regs", "class")
+	assertToken(t, toks, lTypeofArr, "r", "class")
+	assertToken(t, toks, lTypeofArr, "r_arr_alias_t", "type", "definition")
+
+	lTypeofNew := lineOfText(t, content, "typedef typeof new s_t[2].f")
+	assertToken(t, toks, lTypeofNew, "f", "property")
+	assertToken(t, toks, lTypeofNew, "new_alias_t", "type", "definition")
+
+	lTypeofFallback := lineOfText(t, content, "missing_f")
+	assertToken(t, toks, lTypeofFallback, "dev", "variable", "defaultLibrary")
+	assertToken(t, toks, lTypeofFallback, "regs", "class")
+	assertToken(t, toks, lTypeofFallback, "missing_f", "property")
+
+	lPostfix := lineOfText(t, content, "regs[0].r.p;")
+	assertToken(t, toks, lPostfix, "regs", "class")
+	assertToken(t, toks, lPostfix, "r", "class")
+	assertToken(t, toks, lPostfix, "p", "property")
+
+	lParen := lineOfText(t, content, "(dev.regs).r.m()")
+	assertToken(t, toks, lParen, "dev", "variable", "defaultLibrary")
+	assertToken(t, toks, lParen, "regs", "class")
+	assertToken(t, toks, lParen, "r", "class")
+	assertToken(t, toks, lParen, "m", "method")
+
+	lSlice := lineOfText(t, content, "regs[0].r[3:0].sliced")
+	assertToken(t, toks, lSlice, "regs", "class")
+	assertToken(t, toks, lSlice, "r", "class")
+	assertToken(t, toks, lSlice, "sliced", "property")
+
+	lParenCall := lineOfText(t, content, "(st).missing_call()")
+	assertToken(t, toks, lParenCall, "st", "variable")
+	assertToken(t, toks, lParenCall, "missing_call", "method")
+
+	lInc := lineOfText(t, content, "st.f++")
+	assertToken(t, toks, lInc, "st", "variable")
+	assertToken(t, toks, lInc, "f", "property")
+
+	lNewMember := lineOfText(t, content, "new s_t.f;")
+	assertToken(t, toks, lNewMember, "f", "property")
+
+	lNewCall := lineOfText(t, content, "new s_t[2].m();")
+	assertToken(t, toks, lNewCall, "m", "method")
+
+	lLogDecl := lineOfText(t, content, "lg_decl:")
+	assertToken(t, toks, lLogDecl, "lg_decl", "enumMember")
+
+	lLogUndecl := lineOfText(t, content, "lg_undecl:")
+	assertToken(t, toks, lLogUndecl, "lg_undecl", "enumMember")
+}

@@ -15,10 +15,10 @@ type IObjectBodyContext interface {
 
 	// Getter signatures
 	SEMI() antlr.TerminalNode
-	IstemplateExpr() IIstemplateExprContext
-	ObjectDescSpec() IObjectDescSpecContext
 	LBRACE() antlr.TerminalNode
 	RBRACE() antlr.TerminalNode
+	IstemplateExpr() IIstemplateExprContext
+	ObjectDescSpec() IObjectDescSpecContext
 	AllObjectStatement() []IObjectStatementContext
 	ObjectStatement(i int) IObjectStatementContext
 
@@ -37,6 +37,14 @@ func (s *ObjectBodyContext) GetParser() antlr.Parser { return s.parser }
 
 func (s *ObjectBodyContext) SEMI() antlr.TerminalNode {
 	return s.GetToken(dmlParserSEMI, 0)
+}
+
+func (s *ObjectBodyContext) LBRACE() antlr.TerminalNode {
+	return s.GetToken(dmlParserLBRACE, 0)
+}
+
+func (s *ObjectBodyContext) RBRACE() antlr.TerminalNode {
+	return s.GetToken(dmlParserRBRACE, 0)
 }
 
 func (s *ObjectBodyContext) IstemplateExpr() IIstemplateExprContext {
@@ -69,14 +77,6 @@ func (s *ObjectBodyContext) ObjectDescSpec() IObjectDescSpecContext {
 	}
 
 	return t.(IObjectDescSpecContext)
-}
-
-func (s *ObjectBodyContext) LBRACE() antlr.TerminalNode {
-	return s.GetToken(dmlParserLBRACE, 0)
-}
-
-func (s *ObjectBodyContext) RBRACE() antlr.TerminalNode {
-	return s.GetToken(dmlParserRBRACE, 0)
 }
 
 func (s *ObjectBodyContext) AllObjectStatement() []IObjectStatementContext {

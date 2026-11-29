@@ -11,11 +11,7 @@
 grammar dml;
 
 dml
-   : (dmlTag)? dmlCode EOF
-   ;
-
-dmlCode
-   : (provisionalTag)? (deviceTag)? (bitorderTag)? deviceStatements
+   : (dmlTag)? (provisionalTag)? (deviceTag)? (bitorderTag)? deviceStatements EOF
    ;
 
 dmlTag
@@ -24,9 +20,7 @@ dmlTag
    ;
 
 provisionalTag
-   : PROVISIONAL identList SEMI
-   | PROVISIONAL SEMI
-   | PROVISIONAL LPAREN identList RPAREN SEMI
+   : PROVISIONAL (identList | LPAREN identList RPAREN)? SEMI
    ;
 
 deviceTag
@@ -98,7 +92,6 @@ deviceStatement
 
 toplevelIfStatement
    : LBRACE deviceStatements RBRACE
-   | deviceStatements
    ;
 
 toplevelElseStatement
@@ -142,13 +135,12 @@ objectDescSpec
    ;
 
 objectBody
-   : (istemplateExpr)? (objectDescSpec)? SEMI
-   | (istemplateExpr)? (objectDescSpec)? LBRACE objectStatement* RBRACE
+   : (istemplateExpr)? (objectDescSpec)? (SEMI | LBRACE objectStatement* RBRACE)
    ;
 
 object_decl
-   : REGISTER objident (array_list)? (SIZE sizeSpec)? (offsetSpec)? objectBody
-   | FIELD objident (array_list)? (bitrangeDecl)? objectBody
+   : (IN)? REGISTER objident (array_list)? (SIZE sizeSpec)? (offsetSpec)? objectBody
+   | (IN)? FIELD objident (array_list)? (bitrangeDecl)? objectBody
    | (IN)? object_type objident (array_list)? objectBody
    ;
 
@@ -194,8 +186,8 @@ methodParamsMaybeUntyped
    ;
 
 methodQualifiers
-   : (SHARED)? INDEPENDENT (STARTUP (MEMOIZED)?)?
-   | SHARED
+   : SHARED (INDEPENDENT (STARTUP (MEMOIZED)?)?)?
+   | INDEPENDENT (STARTUP (MEMOIZED)?)?
    | INLINE
    ;
 
@@ -205,8 +197,7 @@ methodUnified
    ;
 
 arraydef
-   : ident LT expression
-   | ident LT ELLIPSIS
+   : ident LT (expression | ELLIPSIS)
    ;
 
 cCodeBlock
@@ -229,18 +220,11 @@ ineachStatement
 
 objectIfStatement
    : LBRACE objectStatement* RBRACE
-   | objectStatement
-   | /* nothing */
-
-
    ;
 
 objectElseStatement
    : LBRACE objectStatement* RBRACE
-   | objectStatement
-   | /* nothing */
-
-
+   | objectIf
    ;
 
 objectIf
@@ -248,8 +232,7 @@ objectIf
    ;
 
 param
-   : PARAM objident (COLON ctypedecl)? ((NEW_ASSIGN | DEFAULT_NEW | ASSIGN | DEFAULT) expression)? SEMI
-   | PARAM objident AUTO SEMI
+   : PARAM objident (AUTO | (COLON ctypedecl)? ((NEW_ASSIGN | DEFAULT_NEW | ASSIGN | DEFAULT) expression)?) SEMI
    ;
 
 istemplateList
@@ -327,7 +310,14 @@ cdecl_list_variadic
    ;
 
 typeof
-   : TYPEOF expression
+   : TYPEOF typeofExpr
+   ;
+
+typeofExpr
+   : primaryExpr ((DOT | ARROW) expressionAccessIdent | LBRACK expression bitSlice? RBRACK | LPAREN singleInitializerArray? RPAREN | INC | DEC)* # typeofPostfixExpr
+   | op = (INC | DEC | ADD | SUB | BANG | TILDE | BITAND | MUL | SIZEOF | DEFINED) typeofExpr # typeofPrefixExpr
+   | SIZEOFTYPE ctypedecl # typeofSizeoftypeExpr
+   | NEW ctypedecl ((LBRACK expression RBRACK | (DOT | ARROW) expressionAccessIdent | LPAREN singleInitializerArray? RPAREN | INC | DEC) ((DOT | ARROW) expressionAccessIdent | LBRACK expression bitSlice? RBRACK | LPAREN singleInitializerArray? RPAREN | INC | DEC)*)? # typeofNewExpr
    ;
 
 structDecls
@@ -335,13 +325,11 @@ structDecls
    ;
 
 struct
-   : STRUCT (ident)? LBRACE structDecls* RBRACE
-   | STRUCT ident
+   : STRUCT (LBRACE structDecls* RBRACE | ident (LBRACE structDecls* RBRACE)?)
    ;
 
 union
-   : UNION (ident)? LBRACE structDecls* RBRACE
-   | UNION ident
+   : UNION (LBRACE structDecls* RBRACE | ident (LBRACE structDecls* RBRACE)?)
    ;
 
 layoutDecls
@@ -396,47 +384,70 @@ bitSlice
    // assignop is defined as a rule, used in statements
 
 assignop
-   : expression ADD_ASSIGN expression
-   | expression SUB_ASSIGN expression
-   | expression MUL_ASSIGN expression
-   | expression DIV_ASSIGN expression
-   | expression MOD_ASSIGN expression
-   | expression OR_ASSIGN expression
-   | expression AND_ASSIGN expression
-   | expression XOR_ASSIGN expression
-   | expression LSHIFT_ASSIGN expression
-   | expression RSHIFT_ASSIGN expression
+   : expression op = (ADD_ASSIGN | SUB_ASSIGN | MUL_ASSIGN | DIV_ASSIGN | MOD_ASSIGN | OR_ASSIGN | AND_ASSIGN | XOR_ASSIGN | LSHIFT_ASSIGN | RSHIFT_ASSIGN) expression
    ;
-   // Expression rule.
+   // Expression rule hierarchy (Scenario #4: stratified non-left-recursive precedence).
 
 expression
-   : expression ((DOT | ARROW) expressionAccessIdent)+ # memberAccessExpr
-   | expression LBRACK expression bitSlice RBRACK # bitSliceExpr
-   | expression LBRACK expression RBRACK # arrayAccessExpr
-   | expression (argumentsListEmpty | argumentsList) # functionCallExpr
-   | expression op = (INC | DEC) # postIncrementExpr
-   | op = (INC | DEC) expression # preIncrementExpr
-   | op = (SUB | ADD) expression # unaryExpr
-   | BANG expression # notExpr
-   | TILDE expression # bitwiseNotExpr
-   | BITAND expression # addressofExpr
-   | MUL expression # derefExpr
-   | CAST LPAREN expression COMMA ctypedecl RPAREN # castExpr
-   | SIZEOF expression # sizeofExpr
-   | DEFINED expression # definedExpr
+   : logicalOrExpr ((QUESTION expression COLON | ALT_QUESTION expression ALT_COLON) expression)?
+   ;
+
+logicalOrExpr
+   : logicalAndExpr (OR logicalAndExpr)*
+   ;
+
+logicalAndExpr
+   : bitwiseOrExpr (AND bitwiseOrExpr)*
+   ;
+
+bitwiseOrExpr
+   : bitwiseXorExpr (BITOR bitwiseXorExpr)*
+   ;
+
+bitwiseXorExpr
+   : bitwiseAndExpr (CARET bitwiseAndExpr)*
+   ;
+
+bitwiseAndExpr
+   : equalityExpr (BITAND equalityExpr)*
+   ;
+
+equalityExpr
+   : relationalExpr (op = (EQUAL | NOTEQUAL) relationalExpr)*
+   ;
+
+relationalExpr
+   : shiftExpr (op = (LT | GT | LE | GE) shiftExpr)*
+   ;
+
+shiftExpr
+   : additiveExpr (op = (LSHIFT | RSHIFT) additiveExpr)*
+   ;
+
+additiveExpr
+   : multiplicativeExpr (op = (ADD | SUB) multiplicativeExpr)*
+   ;
+
+multiplicativeExpr
+   : unaryExpr (op = (MUL | DIV | MOD) unaryExpr)*
+   ;
+
+unaryExpr
+   : postfixExpr # postfixUnaryExpr
+   | op = (INC | DEC | ADD | SUB | BANG | TILDE | BITAND | MUL | SIZEOF | DEFINED) unaryExpr # prefixUnaryExpr
+   | SIZEOFTYPE ctypedecl # sizeoftypeUnparenExpr
+   | NEW ctypedecl ((LBRACK expression RBRACK | (DOT | ARROW) expressionAccessIdent | LPAREN singleInitializerArray? RPAREN | INC | DEC) ((DOT | ARROW) expressionAccessIdent | LBRACK expression bitSlice? RBRACK | LPAREN singleInitializerArray? RPAREN | INC | DEC)*)? # newExpr
+   ;
+
+postfixExpr
+   : primaryExpr ((DOT | ARROW) expressionAccessIdent | LBRACK expression bitSlice? RBRACK | LPAREN singleInitializerArray? RPAREN | INC | DEC)*
+   ;
+
+primaryExpr
+   : CAST LPAREN expression COMMA ctypedecl RPAREN # castExpr
    | STRINGIFY LPAREN expression RPAREN # stringifyExpr
-   | < assoc = left > expression op = (MUL | DIV | MOD) expression # multiplicativeExpr
-   | < assoc = left > expression op = (ADD | SUB) expression # additiveExpr
-   | < assoc = left > expression op = (LSHIFT | RSHIFT) expression # shiftExpr
-   | < assoc = left > expression op = (LT | GT | LE | GE) expression # relationalExpr
-   | < assoc = left > expression op = (EQUAL | NOTEQUAL) expression # equalityExpr
-   | < assoc = left > expression op = (BITAND | CARET | BITOR) expression # bitwiseExpr
-   | < assoc = left > expression op = (AND | OR) expression # logicalExpr
-   | < assoc = right > expression QUESTION expression COLON expression # ternaryIfExpr
-   | < assoc = right > expression ALT_QUESTION expression ALT_COLON expression # ternaryConstIfExpr
-   | NEW ctypedecl (LBRACK expression RBRACK)? # newExpr
    | EACH objident IN LPAREN expression RPAREN # eachExpr
-   | SIZEOFTYPE typeoparg # sizeoftypeExpr
+   | SIZEOFTYPE LPAREN ctypedecl RPAREN # sizeoftypeParenExpr
    | LPAREN expression RPAREN # parenExpr
    | LBRACK expression_list RBRACK # arrayLiteralExpr
    | expressionIdent # literalAtom
@@ -470,11 +481,6 @@ expressionIdent
 
 utf8_sconst
    : STRING_LITERAL
-   ;
-
-typeoparg
-   : ctypedecl
-   | LPAREN ctypedecl RPAREN
    ;
 
 endianflag
@@ -526,11 +532,7 @@ initializer
    ;
 
 argumentsList
-   : LPAREN singleInitializerArray RPAREN
-   ;
-
-argumentsListEmpty
-   : LPAREN RPAREN
+   : LPAREN singleInitializer COMMA singleInitializerArray RPAREN
    ;
 
 statement
@@ -630,7 +632,7 @@ logLevel
    ;
 
 logStatement
-   : LOG logKind (COMMA logLevel)? (COMMA logGroup)? COLON logFormatString (COMMA expression_list_ntc_nonempty)? SEMI
+   : LOG logKind (COMMA logLevel (COMMA logGroup)?)? COLON logFormatString (COMMA expression_list_ntc_nonempty)? SEMI
    ;
    // }}}
 
@@ -658,9 +660,6 @@ switchBodyHashElseStatement
 switchBodyHashIfStatement /* TODO Rework before implementation */
 
    : HASH_IF LPAREN conditionExpression RPAREN LBRACE switchBodyStatement RBRACE (HASH_ELSE LBRACE switchBodyHashElseStatement RBRACE)?
-   | HASH_IF LPAREN conditionExpression RPAREN LBRACE switchBodyStatement RBRACE (HASH_ELSE switchBodyHashElseStatement)?
-   | HASH_IF LPAREN conditionExpression RPAREN switchBodyStatement (HASH_ELSE LBRACE switchBodyHashElseStatement RBRACE)?
-   | HASH_IF LPAREN conditionExpression RPAREN switchBodyStatement (HASH_ELSE switchBodyHashElseStatement)?
    ;
 
 switchStatement
@@ -1361,8 +1360,7 @@ BINARY_LITERAL
    ;
 
 FLOAT_LITERAL
-   : [0-9]+ DOT [0-9]+ ([eE] [+-]? [0-9]+)?
-   | DOT [0-9]+ ([eE] [+-]? [0-9]+)?
+   : [0-9]* DOT [0-9]+ ([eE] [+-]? [0-9]+)?
    | [0-9]+ [eE] [+-]? [0-9]+
    ;
 

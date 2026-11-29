@@ -12,7 +12,10 @@ import (
 const TabSize = 4
 
 const (
-	CFG_NEW_LINES_DEFAULT      = 1
+	// Deprecated: statement spacing is now governed by internal spacing rules.
+	CFG_NEW_LINES_DEFAULT = 1
+
+	// Deprecated: statement spacing is now governed by internal spacing rules.
 	CFG_NEW_LINES_ON_TOP_LEVEL = 2
 )
 

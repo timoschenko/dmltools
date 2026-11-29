@@ -98,7 +98,7 @@ func (p *dmlParser) checkDmlVersion(localctx IDmlTagContext) {
 		recognizer.RemoveErrorListeners()
 	}
 
-	// Immediately advance the token stream to EOF so dmlCode is skipped cleanly.
+	// Immediately advance the token stream to EOF so remaining content is skipped.
 	for p.GetTokenStream().LA(1) != antlr.TokenEOF {
 		p.GetTokenStream().Consume()
 	}

@@ -18,6 +18,7 @@ type IObjectElseStatementContext interface {
 	RBRACE() antlr.TerminalNode
 	AllObjectStatement() []IObjectStatementContext
 	ObjectStatement(i int) IObjectStatementContext
+	ObjectIf() IObjectIfContext
 
 	// IsObjectElseStatementContext differentiates from other interfaces.
 	IsObjectElseStatementContext()
@@ -79,6 +80,22 @@ func (s *ObjectElseStatementContext) ObjectStatement(i int) IObjectStatementCont
 	}
 
 	return t.(IObjectStatementContext)
+}
+
+func (s *ObjectElseStatementContext) ObjectIf() IObjectIfContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IObjectIfContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IObjectIfContext)
 }
 
 func (s *ObjectElseStatementContext) GetRuleContext() antlr.RuleContext {

@@ -17,6 +17,7 @@ type IObject_declContext interface {
 	REGISTER() antlr.TerminalNode
 	Objident() IObjidentContext
 	ObjectBody() IObjectBodyContext
+	IN() antlr.TerminalNode
 	Array_list() IArray_listContext
 	SIZE() antlr.TerminalNode
 	SizeSpec() ISizeSpecContext
@@ -24,7 +25,6 @@ type IObject_declContext interface {
 	FIELD() antlr.TerminalNode
 	BitrangeDecl() IBitrangeDeclContext
 	Object_type() IObject_typeContext
-	IN() antlr.TerminalNode
 
 	// IsObject_declContext differentiates from other interfaces.
 	IsObject_declContext()
@@ -73,6 +73,10 @@ func (s *Object_declContext) ObjectBody() IObjectBodyContext {
 	}
 
 	return t.(IObjectBodyContext)
+}
+
+func (s *Object_declContext) IN() antlr.TerminalNode {
+	return s.GetToken(dmlParserIN, 0)
 }
 
 func (s *Object_declContext) Array_list() IArray_listContext {
@@ -161,10 +165,6 @@ func (s *Object_declContext) Object_type() IObject_typeContext {
 	}
 
 	return t.(IObject_typeContext)
-}
-
-func (s *Object_declContext) IN() antlr.TerminalNode {
-	return s.GetToken(dmlParserIN, 0)
 }
 
 func (s *Object_declContext) GetRuleContext() antlr.RuleContext {

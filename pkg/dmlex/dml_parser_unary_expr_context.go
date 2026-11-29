@@ -6,61 +6,56 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
-type UnaryExprContext struct {
-	ExpressionContext
-	op antlr.Token
+// IUnaryExprContext is an interface to support dynamic dispatch.
+type IUnaryExprContext interface {
+	antlr.ParserRuleContext
+
+	// GetParser returns the parser.
+	GetParser() antlr.Parser
+	// IsUnaryExprContext differentiates from other interfaces.
+	IsUnaryExprContext()
 }
 
-func (s *UnaryExprContext) GetOp() antlr.Token { return s.op }
+type UnaryExprContext struct {
+	antlr.BaseParserRuleContext
+	parser antlr.Parser
+}
 
-func (s *UnaryExprContext) SetOp(v antlr.Token) { s.op = v }
+func (*UnaryExprContext) IsUnaryExprContext() {}
+
+func (s *UnaryExprContext) GetParser() antlr.Parser { return s.parser }
+
+func (s *UnaryExprContext) CopyAll(ctx *UnaryExprContext) {
+	s.CopyFrom(&ctx.BaseParserRuleContext)
+}
 
 func (s *UnaryExprContext) GetRuleContext() antlr.RuleContext {
 	return s
 }
 
-func (s *UnaryExprContext) Expression() IExpressionContext {
-	var t antlr.RuleContext
-	for _, ctx := range s.GetChildren() {
-		if _, ok := ctx.(IExpressionContext); ok {
-			t = ctx.(antlr.RuleContext)
-			break
-		}
-	}
-
-	if t == nil {
-		return nil
-	}
-
-	return t.(IExpressionContext)
+func (s *UnaryExprContext) ToStringTree(ruleNames []string, recog antlr.Recognizer) string {
+	return antlr.TreesStringTree(s, ruleNames, recog)
 }
 
-func (s *UnaryExprContext) SUB() antlr.TerminalNode {
-	return s.GetToken(dmlParserSUB, 0)
+func NewEmptyUnaryExprContext() *UnaryExprContext {
+	var p = new(UnaryExprContext)
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, nil, -1)
+	p.RuleIndex = dmlParserRULE_unaryExpr
+	return p
 }
 
-func (s *UnaryExprContext) ADD() antlr.TerminalNode {
-	return s.GetToken(dmlParserADD, 0)
+func InitEmptyUnaryExprContext(p *UnaryExprContext) {
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, nil, -1)
+	p.RuleIndex = dmlParserRULE_unaryExpr
 }
 
-func (s *UnaryExprContext) EnterRule(listener antlr.ParseTreeListener) {
-	if listenerT, ok := listener.(dmlListener); ok {
-		listenerT.EnterUnaryExpr(s)
-	}
-}
-
-func (s *UnaryExprContext) ExitRule(listener antlr.ParseTreeListener) {
-	if listenerT, ok := listener.(dmlListener); ok {
-		listenerT.ExitUnaryExpr(s)
-	}
-}
-
-func NewUnaryExprContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *UnaryExprContext {
+func NewUnaryExprContext(parser antlr.Parser, parent antlr.ParserRuleContext, invokingState int) *UnaryExprContext {
 	var p = new(UnaryExprContext)
 
-	InitEmptyExpressionContext(&p.ExpressionContext)
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, parent, invokingState)
+
 	p.parser = parser
-	p.CopyAll(ctx.(*ExpressionContext))
+	p.RuleIndex = dmlParserRULE_unaryExpr
 
 	return p
 }

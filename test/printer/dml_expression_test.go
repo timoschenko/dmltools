@@ -2215,3 +2215,105 @@ func TestPrintExpressionBinaryOp_DeepNesting(t *testing.T) {
 	var memFinal runtime.MemStats
 	LogMemDiff(t, "end of the test", &mem, &memFinal)
 }
+
+func TestPrintExpressionStratifiedPrecedence(t *testing.T) {
+	t.Parallel()
+
+	const lineCap = 40
+	testCases := []printerTestCase{
+		{
+			name:     "01-bitwise-short",
+			code:     "constant T = a&b^c|d;\n",
+			expected: "constant T = a & b ^ c | d;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "02-bitwise-wrap-precedence",
+			code:     "constant T = long_a & long_b | long_c ^ long_d;\n",
+			expected: "constant T = long_a & long_b\n    | long_c ^ long_d;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "03-logical-short",
+			code:     "constant T = a&&b||c&&d;\n",
+			expected: "constant T = a && b || c && d;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name: "04-logical-wrap-precedence",
+			code: "constant T = " +
+				"long_cond_a && long_cond_b || long_cond_c && long_cond_d;\n",
+			expected: "constant T = long_cond_a && long_cond_b\n" +
+				"    || long_cond_c && long_cond_d;\n",
+			pc: func(f func()) { f() },
+		},
+		{
+			name:     "05-sizeoftype-paren-ctypedecl",
+			code:     "constant T = sizeoftype ( const uint32 * ) ;\n",
+			expected: "constant T = sizeoftype(const uint32 *);\n",
+			pc:       func(f func()) { f() },
+		},
+	}
+
+	runPrinterTestsuite(t, runPrinterTestCase, testCases, lineCap)
+}
+
+func TestPrintExpressionPostfixChain(t *testing.T) {
+	t.Parallel()
+
+	const lineCap = 40
+	testCases := []printerTestCase{
+		{
+			name:     "01-mixed-postfix-short",
+			code:     "constant T = o . a [ i ] [ 7 : 0 ] -> f ( a , b ) [ 0 ] ++ ;\n",
+			expected: "constant T = o.a[i][7:0]->f(a, b)[0]++;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name: "02-mixed-postfix-args-and-idx-wrap",
+			code: "constant T = " +
+				"obj . arr [ idx ] [ 7 : 0 ] -> cb ( a , b ) [ 0 ] ++ ;\n",
+			expected: "constant T = obj.arr[idx][7:0]->cb(\n" +
+				"    a, b\n" +
+				")[\n" +
+				"    0\n" +
+				"]++;\n",
+			pc: func(f func()) { f() },
+		},
+		{
+			name:     "03-empty-call-chain",
+			code:     "constant T = obj . fn ( ) [ idx ] -- ;\n",
+			expected: "constant T = obj.fn()[idx]--;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name: "04-mixed-postfix-wrap",
+			code: "constant T = " +
+				"very_long_obj.field(long_arg_a, long_arg_b)->member[idx]++;\n",
+			expected: "constant T = very_long_obj.field(\n" +
+				"    long_arg_a, long_arg_b\n" +
+				")->member[idx]++;\n",
+			pc: func(f func()) { f() },
+		},
+		{
+			name: "05-new-postfix-chains",
+			code: "constant A = new int [ 10 ] [ 0 ] ;\n" +
+				"constant B = new s_t . f ;\n" +
+				"constant C = new s_t -> f ;\n" +
+				"constant D = new s_t [ 2 ] [ 0 ] . f ;\n" +
+				"constant E = new int ( 1 ) ;\n" +
+				"constant F = new s_t . f ( ) ;\n" +
+				"constant G = new int ++ ;\n",
+			expected: "constant A = new int[10][0];\n" +
+				"constant B = new s_t.f;\n" +
+				"constant C = new s_t->f;\n" +
+				"constant D = new s_t[2][0].f;\n" +
+				"constant E = new int(1);\n" +
+				"constant F = new s_t.f();\n" +
+				"constant G = new int++;\n",
+			pc: func(f func()) { f() },
+		},
+	}
+
+	runPrinterTestsuite(t, runPrinterTestCase, testCases, lineCap)
+}

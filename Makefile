@@ -244,8 +244,17 @@ doc-web:
 license-check:
 	(cd tools/licensecheck && $(GO) run . -root ../..)
 
+DIAG_DML_FILES ?= \
+	grammar/dml/examples/example-all-syntax-1.4.dml \
+	$(wildcard lang/lib/1.4/utility.dml) \
+	$(wildcard lang/lib/1.4/dml-builtins.dml) \
+	$(wildcard lang/simics/simics-7.113.0/src/devices/dml-lib/pcie/extended-capabilities.dml)
+
+grammar-diag: $(ANTLR_JAR)
+	./scripts/grammar-diag.sh $(G4_DML) $(DIAG_DML_FILES)
+
 test-tools:
 	(cd tools/licensecheck && $(GO) test -v ./...)
 	(cd tools/baker && $(GO) test -v ./...)
 
-.PHONY: format generate test test-ndebug coverage clean-coverage clean clean-gocache clean-go-testcache clean-go-fuzzcache web goreleaser-check goreleaser-build goreleaser-snapshot web-dist doc doc-web license-check test-tools
+.PHONY: format generate test test-ndebug coverage clean-coverage clean clean-gocache clean-go-testcache clean-go-fuzzcache web goreleaser-check goreleaser-build goreleaser-snapshot web-dist doc doc-web license-check grammar-diag test-tools

@@ -47,6 +47,12 @@ func TestPrintObjectDecl_Field(t *testing.T) {
 			expected: "field my_field[i < 10] @ [31:16] {\n    param p;\n}\n",
 			pc:       func(f func()) { f() },
 		},
+		{
+			name:     "07-in-field-extension",
+			code:     "in   field   my_field  [  i  <  4 ]  @  [  7 : 0  ]  {  param  x  =  1 ;  }\n",
+			expected: "in field my_field[i < 4] @ [7:0] {\n    param x = 1;\n}\n",
+			pc:       func(f func()) { f() },
+		},
 	}
 
 	lineCap := 40

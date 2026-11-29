@@ -12,75 +12,13 @@ import (
 
 // g4-tag: dml
 func (p *Printer) printDmlContext(node dmlex.IDmlContext) error {
-	// format: DmlTag [SepMandatoryWrap] DmlCode [SepMandatoryWrap] EOF [SepMandatoryWrap]
+	// format: ((DmlTag | ProvisionalTag | DeviceTag | BitorderTag)
+	//          [SepMandatoryWrap])* DeviceStatements [SepMandatoryWrap]
+	//          EOF [SepMandatoryWrap]
 
 	tree := node.GetChildren()
 	hadStatement := false
-	for _, child := range tree {
-		var startIdx int
-		var handler func() error
-		newStatement := false
-		pushGap := true
-		switch child := child.(type) {
-		case dmlex.IDmlTagContext:
-			newStatement = true
-			startIdx = child.GetStart().GetTokenIndex()
-			handler = func() error { return p.printDmlTag(child) }
-		case dmlex.IDmlCodeContext:
-			// Don't push gap here — printCodeContext will handle
-			// the gap between dmlTag and its first child, ensuring
-			// the empty lines come before any comments.
-			pushGap = false
-			handler = func() error { return p.printCodeContext(child) }
-		case antlr.TerminalNode:
-			// Expect here only EOF
-			startIdx = child.GetSymbol().GetTokenIndex()
-			handler = func() error { return p.printEof(child) }
-		default:
-			panic("unreachable: " + fmt.Sprintf("%T", child))
-		}
-
-		// Insert empty lines BEFORE the gap comments and the statement.
-		if newStatement && hadStatement {
-			if err := p.writeNewLines(
-				CFG_NEW_LINES_ON_TOP_LEVEL + 1,
-			); err != nil {
-				return err
-			}
-		}
-
-		// Push everything between the last processed token and this rule's start.
-		if pushGap {
-			if err := p.pushTokenRange(TokenIndex(startIdx - 1)); err != nil {
-				return err
-			}
-		}
-
-		if err := handler(); err != nil {
-			return err
-		}
-
-		if newStatement {
-			hadStatement = true
-			// Ensure the statement ends with exactly one newline.
-			if err := p.writeNewLines(1); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// g4-tag: dmlCode
-func (p *Printer) printCodeContext(node dmlex.IDmlCodeContext) error {
-	// format: ((DeviceTag | BitorderTag | ProvisionalTag) [SepMandatoryWrap])* Statements [SepMandatoryWrap]
-
-	tree := node.GetChildren()
-	hadStatement := p.LayoutEngine.GetLastChar_Workaround() != 0
 	var prevStopToken antlr.Token
-	if p.lastProcessedTokenIndex > 0 {
-		prevStopToken = p.extractToken(p.lastProcessedTokenIndex - 1)
-	}
 
 	for _, child := range tree {
 		var startIdx int
@@ -89,6 +27,16 @@ func (p *Printer) printCodeContext(node dmlex.IDmlCodeContext) error {
 		newStatement := false
 		pushGap := true
 		switch child := child.(type) {
+		case dmlex.IDmlTagContext:
+			newStatement = true
+			startIdx = child.GetStart().GetTokenIndex()
+			stopNode = child
+			handler = func() error { return p.printDmlTag(child) }
+		case dmlex.IProvisionalTagContext:
+			newStatement = true
+			startIdx = child.GetStart().GetTokenIndex()
+			stopNode = child
+			handler = func() error { return p.printProvisionalTag(child) }
 		case dmlex.IDeviceTagContext:
 			newStatement = true
 			startIdx = child.GetStart().GetTokenIndex()
@@ -99,15 +47,16 @@ func (p *Printer) printCodeContext(node dmlex.IDmlCodeContext) error {
 			startIdx = child.GetStart().GetTokenIndex()
 			stopNode = child
 			handler = func() error { return p.printBitorderTag(child) }
-		case dmlex.IProvisionalTagContext:
-			newStatement = true
-			startIdx = child.GetStart().GetTokenIndex()
-			stopNode = child
-			handler = func() error { return p.printProvisionalTag(child) }
 		case dmlex.IDeviceStatementsContext:
+			// Don't push gap here — printDeviceStatements will handle
+			// the gap before its first child, ensuring empty lines come
+			// before any comments.
 			pushGap = false
-			startIdx = child.GetStart().GetTokenIndex()
 			handler = func() error { return p.printDeviceStatements(child) }
+		case antlr.TerminalNode:
+			// Expect here only EOF
+			startIdx = child.GetSymbol().GetTokenIndex()
+			handler = func() error { return p.printEof(child) }
 		default:
 			panic("unreachable: " + fmt.Sprintf("%T", child))
 		}
