@@ -143,6 +143,7 @@ func escapeWSAndQuote(s string) string {
 type expectedCategory struct {
 	label    string
 	required []int
+	optional []int
 }
 
 var (
@@ -339,9 +340,23 @@ var (
 		dmlParserTYPEDEF,
 	})
 
+	// topLevelHeaderTokens lists optional file-header directive starter tokens
+	// that may appear alongside `deviceDeclarationTokens` before the first
+	// device statement.
+	topLevelHeaderTokens = []int{
+		dmlParserDML,
+		dmlParserPROVISIONAL,
+		dmlParserDEVICE,
+		dmlParserBITORDER,
+	}
+
 	expectedCategories = []expectedCategory{
 		{label: "<statement>", required: statementTokens},
-		{label: "<declaration>", required: deviceDeclarationTokens},
+		{
+			label:    "<declaration>",
+			required: deviceDeclarationTokens,
+			optional: topLevelHeaderTokens,
+		},
 		{label: "<declaration>", required: objectDeclarationTokens},
 		{label: "<expression>", required: expressionTokens},
 		{label: "<type>", required: ctypedeclTokens},
@@ -416,6 +431,7 @@ func formatExpectedTokens(
 				addedLabels[cat.label] = true
 			}
 			removeTokens(present, cat.required)
+			removeTokens(present, cat.optional)
 		}
 	}
 

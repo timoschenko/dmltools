@@ -5,40 +5,47 @@ package printer
 
 import (
 	"fmt"
+
 	"github.com/timoschenko/dmltools/pkg/dmlex"
 	"github.com/timoschenko/dmltools/pkg/printer/format"
 
 	"github.com/antlr4-go/antlr/v4"
 )
 
+func isParenStartTypeofExpr(expr dmlex.ITypeofExprContext) bool {
+	pf, ok := expr.(*dmlex.TypeofPostfixExprContext)
+	if !ok {
+		return false
+	}
+	_, isParen := pf.PrimaryExpr().(*dmlex.ParenExprContext)
+	return isParen
+}
+
 // g4-tag: typeof
 func (p *Printer) printTypeof(
 	node dmlex.ITypeofContext,
 ) error {
-	// TODO: ensure the CdeclDefaults
-	// TODO: Review AI output
-	children := node.GetChildren()
-	for _, rawChild := range children {
-		switch child := rawChild.(type) {
-		case antlr.TerminalNode:
-			assertLazy(func() bool {
-				return dmlex.GetTokenType(
-					child.GetSymbol(),
-				) == dmlex.TokenTypeof
-			}, "token is not supported")
-			if err := p.pushTokenRangeFromRightiest(child); err != nil {
-				return err
-			}
-		case dmlex.IExpressionContext:
-			if err := p.printExpression(child); err != nil {
-				return err
-			}
-		default:
-			panic("unreachable: printTypeof - " + fmt.Sprintf("%T", child))
+	expr := node.TypeofExpr()
+	if isParenStartTypeofExpr(expr) {
+		if err := p.pushTokenRangeFromRightiest(node.TYPEOF()); err != nil {
+			return err
+		}
+	} else {
+		if err := p.pushTokenWithCustomFormat(
+			node.TYPEOF(),
+			func(flag format.FormatFlag) format.FormatFlag {
+				return flag.WithSeparatorAfter(format.SepSpace).
+					WithSeparatorAfterPriority(format.PriorityAboveHighest)
+			},
+		); err != nil {
+			return err
 		}
 	}
 
-	return nil
+	p.newContext(p.settings.ExpressionDefaults())
+	defer p.freeContext()
+
+	return p.printExpressionRaw(expr, rootNode)
 }
 
 // g4-tag: structDecls

@@ -15,7 +15,7 @@ type ITypeofContext interface {
 
 	// Getter signatures
 	TYPEOF() antlr.TerminalNode
-	Expression() IExpressionContext
+	TypeofExpr() ITypeofExprContext
 
 	// IsTypeofContext differentiates from other interfaces.
 	IsTypeofContext()
@@ -34,10 +34,10 @@ func (s *TypeofContext) TYPEOF() antlr.TerminalNode {
 	return s.GetToken(dmlParserTYPEOF, 0)
 }
 
-func (s *TypeofContext) Expression() IExpressionContext {
+func (s *TypeofContext) TypeofExpr() ITypeofExprContext {
 	var t antlr.RuleContext
 	for _, ctx := range s.GetChildren() {
-		if _, ok := ctx.(IExpressionContext); ok {
+		if _, ok := ctx.(ITypeofExprContext); ok {
 			t = ctx.(antlr.RuleContext)
 			break
 		}
@@ -47,7 +47,7 @@ func (s *TypeofContext) Expression() IExpressionContext {
 		return nil
 	}
 
-	return t.(IExpressionContext)
+	return t.(ITypeofExprContext)
 }
 
 func (s *TypeofContext) GetRuleContext() antlr.RuleContext {

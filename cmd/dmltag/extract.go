@@ -755,6 +755,9 @@ func (e *extractor) processObjectIf(ctx *dmlex.ObjectIfContext) {
 			for _, stmt := range oes.AllObjectStatement() {
 				e.processObjectStatement(stmt)
 			}
+			if oif, ok := oes.ObjectIf().(*dmlex.ObjectIfContext); ok {
+				e.processObjectIf(oif)
+			}
 		}
 	}
 }
@@ -834,12 +837,7 @@ func ExtractFileTags(
 	}
 
 	dmlCtx, ok := tree.(*dmlex.DmlContext)
-	if !ok || dmlCtx.DmlCode() == nil {
-		return nil
-	}
-
-	codeCtx, ok := dmlCtx.DmlCode().(*dmlex.DmlCodeContext)
-	if !ok || codeCtx == nil {
+	if !ok || dmlCtx == nil {
 		return nil
 	}
 
@@ -849,8 +847,8 @@ func ExtractFileTags(
 		opts:        opts,
 	}
 
-	if codeCtx.DeviceTag() != nil {
-		if dt, ok := codeCtx.DeviceTag().(*dmlex.DeviceTagContext); ok &&
+	if dmlCtx.DeviceTag() != nil {
+		if dt, ok := dmlCtx.DeviceTag().(*dmlex.DeviceTagContext); ok &&
 			dt.Objident() != nil {
 			name := dmlex.IdentName(dt.Objident())
 			tok := dt.Objident().GetStart()
@@ -860,8 +858,8 @@ func ExtractFileTags(
 		}
 	}
 
-	if codeCtx.DeviceStatements() != nil {
-		if ds, ok := codeCtx.DeviceStatements().(*dmlex.DeviceStatementsContext); ok {
+	if dmlCtx.DeviceStatements() != nil {
+		if ds, ok := dmlCtx.DeviceStatements().(*dmlex.DeviceStatementsContext); ok {
 			e.processDeviceStatements(ds)
 		}
 	}

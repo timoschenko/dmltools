@@ -1159,3 +1159,139 @@ bank regs {
 		t.Fatalf("expected nil for bare is, got %+v", locEmpty)
 	}
 }
+
+func TestResolveDefinition_ArrowMemberAndTypeof(t *testing.T) {
+	cache := lsp.NewFsCache()
+	uri := "file:///workspace/arrow_typeof.dml"
+	content := `dml 1.4;
+device test_dev;
+
+bank regs {
+	register r size 4 {
+		param p = 1;
+	}
+}
+
+hook(int) ev_hook;
+typedef typeof *dev.regs->r->p arrow_t;
+
+method compute(int count) -> (int out_val) {
+	local int x = dev.regs->r->p;
+	after ev_hook -> (mx, my): compute(mx);
+	local int y = count - out_val;
+}
+`
+	if err := cache.Open(uri, 1, content); err != nil {
+		t.Fatalf("failed to open file: %v", err)
+	}
+	ctx := context.Background()
+
+	// Cursor on `r` in `dev.regs->r->p` (line 13) -> register r (line 4)
+	locR, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 13, Character: 25},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locR == nil || locR.Range.Start.Line != 4 {
+		t.Fatalf("expected register r on line 4, got %+v", locR)
+	}
+
+	// Cursor on `p` in `typedef typeof *dev.regs->r->p` (line 10) -> param p (5)
+	locP, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 10, Character: 29},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locP == nil || locP.Range.Start.Line != 5 {
+		t.Fatalf("expected param p on line 5, got %+v", locP)
+	}
+
+	// Cursor at end of `regs` before `->` on line 10 -> bank regs (line 3)
+	locRegs, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 10, Character: 24},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locRegs == nil || locRegs.Range.Start.Line != 3 {
+		t.Fatalf("expected bank regs on line 3, got %+v", locRegs)
+	}
+
+	// Cursor on `ev_hook` before ` -> (mx, my)` (line 14) -> hook ev_hook (line 9)
+	locHook, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 14, Character: 9},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locHook == nil || locHook.Range.Start.Line != 9 {
+		t.Fatalf("expected hook ev_hook on line 9, got %+v", locHook)
+	}
+
+	// Cursor on `->` inside `after ev_hook -> (mx, my)` (line 14) -> nil
+	locHookArrow, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 14, Character: 16},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locHookArrow != nil {
+		t.Fatalf("expected nil on hook arrow, got %+v", locHookArrow)
+	}
+
+	// Cursor on `>` of `->` inside `typedef typeof *dev.regs->r->p` (line 10)
+	// -> nil (must not slice `>r` and resolve unrelated top-level symbol).
+	locTypeofArrowRight, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 10, Character: 25},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locTypeofArrowRight != nil {
+		t.Fatalf(
+			"expected nil on `>` of arrow member op, got %+v",
+			locTypeofArrowRight,
+		)
+	}
+
+	// Cursor on `out_val` in `count - out_val` (line 15) -> out_val (line 12)
+	locOut, err := lsp.ResolveDefinition(
+		ctx,
+		cache,
+		uri,
+		"",
+		protocol.Position{Line: 15, Character: 25},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if locOut == nil || locOut.Range.Start.Line != 12 {
+		t.Fatalf("expected out_val on line 12, got %+v", locOut)
+	}
+}

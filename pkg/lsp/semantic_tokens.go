@@ -1089,15 +1089,12 @@ func (c *semanticTokenCollector) ExitLogKind(ctx *dmlex.LogKindContext) {
 }
 
 func (c *semanticTokenCollector) ExitLogGroup(ctx *dmlex.LogGroupContext) {
-	la, ok := ctx.Expression().(*dmlex.LiteralAtomContext)
-	if !ok {
+	la, ok := unwrapToPrimaryOrPostfix(ctx.Expression()).(*dmlex.LiteralAtomContext)
+	if !ok || la.ExpressionIdent() == nil ||
+		la.ExpressionIdent().ExpressionAccessIdent() == nil {
 		return
 	}
-	ei := la.ExpressionIdent()
-	if ei == nil || ei.ExpressionAccessIdent() == nil {
-		return
-	}
-	ea := ei.ExpressionAccessIdent()
+	ea := la.ExpressionIdent().ExpressionAccessIdent()
 	if ea.Objident() == nil {
 		return
 	}
@@ -1147,85 +1144,310 @@ func (c *semanticTokenCollector) ExitProvisionalTag(
 	}
 }
 
-func isCallTarget(ctx antlr.ParserRuleContext) bool {
-	fc, ok := ctx.GetParent().(*dmlex.FunctionCallExprContext)
-	return ok && fc.Expression() == ctx
+type postfixStepKind uint8
+
+const (
+	postfixStepMember postfixStepKind = iota
+	postfixStepArray
+	postfixStepBitSlice
+	postfixStepCall
+	postfixStepIncDec
+)
+
+type postfixStep struct {
+	kind        postfixStepKind
+	accessIdent dmlex.IExpressionAccessIdentContext
+}
+
+func parsePostfixSteps(children []antlr.Tree) []postfixStep {
+	return parsePostfixStepsFrom(children, 1)
+}
+
+func parsePostfixStepsFrom(children []antlr.Tree, start int) []postfixStep {
+	if start >= len(children) {
+		return nil
+	}
+	steps := make([]postfixStep, 0, (len(children)-start)/2)
+	for i := start; i < len(children); {
+		tokNode, ok := children[i].(antlr.TerminalNode)
+		if !ok {
+			i++
+			continue
+		}
+		switch dmlex.GetTokenType(tokNode.GetSymbol()) {
+		case dmlex.TokenDot, dmlex.TokenArrow:
+			var ea dmlex.IExpressionAccessIdentContext
+			stepLen := 1
+			if i+1 < len(children) {
+				if next, ok := children[i+1].(dmlex.IExpressionAccessIdentContext); ok {
+					ea = next
+					stepLen = 2
+				}
+			}
+			steps = append(steps, postfixStep{
+				kind:        postfixStepMember,
+				accessIdent: ea,
+			})
+			i += stepLen
+		case dmlex.TokenLbrack:
+			kind := postfixStepArray
+			j := i + 1
+			for j < len(children) {
+				if _, hasSlice := children[j].(dmlex.IBitSliceContext); hasSlice {
+					kind = postfixStepBitSlice
+				}
+				if endTok, isTerm := children[j].(antlr.TerminalNode); isTerm &&
+					dmlex.GetTokenType(
+						endTok.GetSymbol(),
+					) == dmlex.TokenRbrack {
+					j++
+					break
+				}
+				j++
+			}
+			steps = append(steps, postfixStep{kind: kind})
+			i = j
+		case dmlex.TokenLparen:
+			j := i + 1
+			for j < len(children) {
+				if endTok, isTerm := children[j].(antlr.TerminalNode); isTerm &&
+					dmlex.GetTokenType(
+						endTok.GetSymbol(),
+					) == dmlex.TokenRparen {
+					j++
+					break
+				}
+				j++
+			}
+			steps = append(steps, postfixStep{kind: postfixStepCall})
+			i = j
+		case dmlex.TokenInc, dmlex.TokenDec:
+			steps = append(steps, postfixStep{kind: postfixStepIncDec})
+			i++
+		default:
+			i++
+		}
+	}
+	return steps
+}
+
+func unwrapToPrimaryOrPostfix(node antlr.Tree) antlr.Tree {
+	for node != nil {
+		switch n := node.(type) {
+		case dmlex.IExpressionContext,
+			dmlex.ILogicalOrExprContext,
+			dmlex.ILogicalAndExprContext,
+			dmlex.IBitwiseOrExprContext,
+			dmlex.IBitwiseXorExprContext,
+			dmlex.IBitwiseAndExprContext,
+			dmlex.IEqualityExprContext,
+			dmlex.IRelationalExprContext,
+			dmlex.IShiftExprContext,
+			dmlex.IAdditiveExprContext,
+			dmlex.IMultiplicativeExprContext:
+			children := n.GetChildren()
+			if len(children) != 1 {
+				return n
+			}
+			node = children[0]
+		case *dmlex.PostfixUnaryExprContext:
+			node = n.PostfixExpr()
+		case dmlex.IPostfixExprContext:
+			children := n.GetChildren()
+			if len(children) != 1 {
+				return n
+			}
+			node = children[0]
+		default:
+			return node
+		}
+	}
+	return nil
 }
 
 func (c *semanticTokenCollector) ExitLiteralAtom(
 	ctx *dmlex.LiteralAtomContext,
 ) {
-	if _, ok := ctx.GetParent().(*dmlex.MemberAccessExprContext); ok {
-		return
+	switch p := ctx.GetParent().(type) {
+	case *dmlex.PostfixExprContext, *dmlex.TypeofPostfixExprContext:
+		if len(p.(antlr.Tree).GetChildren()) > 1 {
+			return
+		}
 	}
-	c.resolveRootAtom(ctx, isCallTarget(ctx))
+	c.resolveRootAtom(ctx, false, true)
 }
 
-func (c *semanticTokenCollector) ExitMemberAccessExpr(
-	ctx *dmlex.MemberAccessExprContext,
+func (c *semanticTokenCollector) ExitPostfixExpr(
+	ctx *dmlex.PostfixExprContext,
 ) {
-	curSym := c.resolveExprSymbol(ctx.Expression())
+	if len(ctx.GetChildren()) > 1 {
+		c.resolvePostfixExpr(ctx, true)
+	}
+}
 
-	isCall := isCallTarget(ctx)
-	members := ctx.AllExpressionAccessIdent()
-	lastIdx := len(members) - 1
-	for i, ea := range members {
-		if ea == nil {
-			continue
+func (c *semanticTokenCollector) ExitTypeofPostfixExpr(
+	ctx *dmlex.TypeofPostfixExprContext,
+) {
+	if len(ctx.GetChildren()) > 1 {
+		c.resolvePostfixWithPrimary(
+			ctx.PrimaryExpr(),
+			ctx.GetChildren(),
+			true,
+		)
+	}
+}
+
+func (c *semanticTokenCollector) ExitNewExpr(ctx *dmlex.NewExprContext) {
+	c.resolveNewExprTail(ctx.Ctypedecl(), ctx.GetChildren(), true)
+}
+
+func (c *semanticTokenCollector) ExitTypeofNewExpr(
+	ctx *dmlex.TypeofNewExprContext,
+) {
+	c.resolveNewExprTail(ctx.Ctypedecl(), ctx.GetChildren(), true)
+}
+
+func (c *semanticTokenCollector) resolvePostfixExpr(
+	ctx dmlex.IPostfixExprContext,
+	applyTokens bool,
+) *Symbol {
+	if ctx == nil {
+		return nil
+	}
+	return c.resolvePostfixWithPrimary(
+		ctx.PrimaryExpr(),
+		ctx.GetChildren(),
+		applyTokens,
+	)
+}
+
+func (c *semanticTokenCollector) resolvePostfixWithPrimary(
+	primary dmlex.IPrimaryExprContext,
+	children []antlr.Tree,
+	applyTokens bool,
+) *Symbol {
+	steps := parsePostfixSteps(children)
+	firstIsCall := len(steps) > 0 && steps[0].kind == postfixStepCall
+	curSym := c.resolvePrimarySymbol(
+		primary,
+		firstIsCall,
+		applyTokens,
+	)
+	return c.resolvePostfixSteps(curSym, steps, applyTokens)
+}
+
+func (c *semanticTokenCollector) resolveNewExprTail(
+	ctype dmlex.ICtypedeclContext,
+	children []antlr.Tree,
+	applyTokens bool,
+) *Symbol {
+	if ctype == nil {
+		return nil
+	}
+	tailStart := len(children)
+	for i, child := range children {
+		if child == ctype {
+			tailStart = i + 1
+			break
 		}
-		if ea.THIS() != nil || ea.DEFAULT() != nil || ea.TEMPLATE() != nil {
-			continue
-		}
-		if ea.Objident() == nil {
+	}
+	steps := parsePostfixStepsFrom(children, tailStart)
+	if len(steps) == 0 {
+		return nil
+	}
+	return c.resolvePostfixSteps(nil, steps, applyTokens)
+}
+
+func (c *semanticTokenCollector) resolvePostfixSteps(
+	curSym *Symbol,
+	steps []postfixStep,
+	applyTokens bool,
+) *Symbol {
+	for i, step := range steps {
+		switch step.kind {
+		case postfixStepMember:
+			nextIsCall := i+1 < len(steps) &&
+				steps[i+1].kind == postfixStepCall
+			curSym = c.resolveMemberIdent(
+				curSym,
+				step.accessIdent,
+				nextIsCall,
+				applyTokens,
+			)
+		case postfixStepArray:
+			// Array indexing preserves element/object symbol type.
+		case postfixStepBitSlice, postfixStepCall, postfixStepIncDec:
 			curSym = nil
-			continue
 		}
-		tok := identOrObjidentToken(ea.Objident())
-		if tok == nil {
-			curSym = nil
-			continue
-		}
-		name := tok.GetText()
-		var memSym *Symbol
-		if curSym != nil {
-			memSym = lookupLocalMember(curSym, name, c.syms)
-		}
-		if memSym != nil {
+	}
+	return curSym
+}
+
+func (c *semanticTokenCollector) resolvePrimarySymbol(
+	primary dmlex.IPrimaryExprContext,
+	isCall bool,
+	applyTokens bool,
+) *Symbol {
+	switch p := primary.(type) {
+	case *dmlex.LiteralAtomContext:
+		return c.resolveRootAtom(p, isCall, applyTokens)
+	case *dmlex.ParenExprContext:
+		return c.resolveExprSymbol(p.Expression())
+	default:
+		return nil
+	}
+}
+
+func (c *semanticTokenCollector) resolveMemberIdent(
+	curSym *Symbol,
+	ea dmlex.IExpressionAccessIdentContext,
+	isCall bool,
+	applyTokens bool,
+) *Symbol {
+	if ea == nil {
+		return nil
+	}
+	if ea.THIS() != nil || ea.DEFAULT() != nil || ea.TEMPLATE() != nil {
+		return nil
+	}
+	if ea.Objident() == nil {
+		return nil
+	}
+	tok := identOrObjidentToken(ea.Objident())
+	if tok == nil {
+		return nil
+	}
+	var memSym *Symbol
+	if curSym != nil {
+		memSym = lookupLocalMember(curSym, tok.GetText(), c.syms)
+	}
+	if memSym != nil {
+		if applyTokens {
 			tokType, mods := classifySymbolRef(memSym)
 			c.setTokenClass(tok, tokType, mods)
-			curSym = memSym
-			continue
 		}
-		if i == lastIdx && isCall {
+		return memSym
+	}
+	if applyTokens {
+		if isCall {
 			c.setTokenClass(tok, semTokMethod, 0)
 		} else {
 			c.setTokenClass(tok, semTokProperty, 0)
 		}
-		curSym = nil
 	}
+	return nil
 }
 
 func (c *semanticTokenCollector) resolveExprSymbol(
 	expr dmlex.IExpressionContext,
 ) *Symbol {
-	switch e := expr.(type) {
+	switch e := unwrapToPrimaryOrPostfix(expr).(type) {
 	case *dmlex.LiteralAtomContext:
-		return c.resolveRootAtom(e, false)
-	case *dmlex.ArrayAccessExprContext:
-		return c.resolveExprSymbol(e.Expression(0))
-	case *dmlex.MemberAccessExprContext:
-		cur := c.resolveExprSymbol(e.Expression())
-		for _, ea := range e.AllExpressionAccessIdent() {
-			if cur == nil || ea == nil || ea.Objident() == nil {
-				return nil
-			}
-			tok := identOrObjidentToken(ea.Objident())
-			if tok == nil {
-				return nil
-			}
-			cur = lookupLocalMember(cur, tok.GetText(), c.syms)
-		}
-		return cur
+		return c.resolveRootAtom(e, false, false)
+	case *dmlex.ParenExprContext:
+		return c.resolveExprSymbol(e.Expression())
+	case dmlex.IPostfixExprContext:
+		return c.resolvePostfixExpr(e, false)
 	default:
 		return nil
 	}
@@ -1234,11 +1456,23 @@ func (c *semanticTokenCollector) resolveExprSymbol(
 func (c *semanticTokenCollector) resolveRootAtom(
 	ctx *dmlex.LiteralAtomContext,
 	isCall bool,
+	applyTokens bool,
 ) *Symbol {
 	if ctx == nil || ctx.ExpressionIdent() == nil {
 		return nil
 	}
-	ea := ctx.ExpressionIdent().ExpressionAccessIdent()
+	return c.resolveAccessIdentRoot(
+		ctx.ExpressionIdent().ExpressionAccessIdent(),
+		isCall,
+		applyTokens,
+	)
+}
+
+func (c *semanticTokenCollector) resolveAccessIdentRoot(
+	ea dmlex.IExpressionAccessIdentContext,
+	isCall bool,
+	applyTokens bool,
+) *Symbol {
 	if ea == nil {
 		return nil
 	}
@@ -1264,19 +1498,25 @@ func (c *semanticTokenCollector) resolveRootAtom(
 	name := tok.GetText()
 	sym := lookupLocalSymbol(name, enclosingScope, c.syms)
 	if sym != nil {
-		tokType, mods := classifySymbolRef(sym)
-		c.setTokenClass(tok, tokType, mods)
+		if applyTokens {
+			tokType, mods := classifySymbolRef(sym)
+			c.setTokenClass(tok, tokType, mods)
+		}
 		return sym
 	}
 	if name == "dev" {
-		c.setTokenClass(tok, semTokVariable, semModDefaultLibrary)
+		if applyTokens {
+			c.setTokenClass(tok, semTokVariable, semModDefaultLibrary)
+		}
 		if c.syms != nil {
 			return c.syms.DeviceOrGlobalSymbol()
 		}
 		return nil
 	}
 	if name == "parent" {
-		c.setTokenClass(tok, semTokVariable, semModDefaultLibrary)
+		if applyTokens {
+			c.setTokenClass(tok, semTokVariable, semModDefaultLibrary)
+		}
 		if enc := findEnclosingObject(enclosingScope, c.syms); enc != nil {
 			return enc.Parent
 		}
@@ -1284,10 +1524,12 @@ func (c *semanticTokenCollector) resolveRootAtom(
 	}
 	if dmlex.GetTokenType(tok) == dmlex.TokenIdentifier &&
 		(name == "true" || name == "false" || name == "NULL") {
-		c.setTokenClass(tok, semTokKeyword, 0)
+		if applyTokens {
+			c.setTokenClass(tok, semTokKeyword, 0)
+		}
 		return nil
 	}
-	if isCall {
+	if applyTokens && isCall {
 		c.setTokenClass(tok, semTokFunction, 0)
 	}
 	return nil

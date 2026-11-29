@@ -599,3 +599,35 @@ bank regs {
 		}
 	}
 }
+
+func TestExtractFileTags_ObjectElseIf(t *testing.T) {
+	code := `dml 1.4;
+device dev;
+bank regs {
+    #if (COND_A) {
+        register r_a;
+    } #else #if (COND_B) {
+        register r_b;
+    } #else {
+        register r_c;
+    }
+}
+`
+	file, lines := parseDML(code)
+	tree := file.Parser.Dml()
+
+	tags := ExtractFileTags(tree, "test.dml", lines, ExtractOptions{})
+	names := make(map[string]bool, len(tags))
+	for _, tag := range tags {
+		names[tag.Name] = true
+	}
+
+	for _, want := range []string{"regs", "r_a", "r_b", "r_c"} {
+		if !names[want] {
+			t.Errorf(
+				"Expected tag %q from object #if/#else #if/#else block",
+				want,
+			)
+		}
+	}
+}

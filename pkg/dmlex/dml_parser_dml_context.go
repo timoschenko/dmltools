@@ -14,9 +14,12 @@ type IDmlContext interface {
 	GetParser() antlr.Parser
 
 	// Getter signatures
-	DmlCode() IDmlCodeContext
+	DeviceStatements() IDeviceStatementsContext
 	EOF() antlr.TerminalNode
 	DmlTag() IDmlTagContext
+	ProvisionalTag() IProvisionalTagContext
+	DeviceTag() IDeviceTagContext
+	BitorderTag() IBitorderTagContext
 
 	// IsDmlContext differentiates from other interfaces.
 	IsDmlContext()
@@ -31,10 +34,10 @@ func (*DmlContext) IsDmlContext() {}
 
 func (s *DmlContext) GetParser() antlr.Parser { return s.parser }
 
-func (s *DmlContext) DmlCode() IDmlCodeContext {
+func (s *DmlContext) DeviceStatements() IDeviceStatementsContext {
 	var t antlr.RuleContext
 	for _, ctx := range s.GetChildren() {
-		if _, ok := ctx.(IDmlCodeContext); ok {
+		if _, ok := ctx.(IDeviceStatementsContext); ok {
 			t = ctx.(antlr.RuleContext)
 			break
 		}
@@ -44,7 +47,7 @@ func (s *DmlContext) DmlCode() IDmlCodeContext {
 		return nil
 	}
 
-	return t.(IDmlCodeContext)
+	return t.(IDeviceStatementsContext)
 }
 
 func (s *DmlContext) EOF() antlr.TerminalNode {
@@ -65,6 +68,54 @@ func (s *DmlContext) DmlTag() IDmlTagContext {
 	}
 
 	return t.(IDmlTagContext)
+}
+
+func (s *DmlContext) ProvisionalTag() IProvisionalTagContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IProvisionalTagContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IProvisionalTagContext)
+}
+
+func (s *DmlContext) DeviceTag() IDeviceTagContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IDeviceTagContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IDeviceTagContext)
+}
+
+func (s *DmlContext) BitorderTag() IBitorderTagContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IBitorderTagContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IBitorderTagContext)
 }
 
 func (s *DmlContext) GetRuleContext() antlr.RuleContext {

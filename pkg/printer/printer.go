@@ -125,8 +125,6 @@ func (p *Printer) Print(tree any) error {
 		return p.printProvisionalTag(v)
 	case dmlex.IDmlContext:
 		return p.printDmlContext(v)
-	case dmlex.IDmlCodeContext:
-		return p.printCodeContext(v)
 	case dmlex.IDeviceStatementsContext:
 		return p.printDeviceStatements(v)
 	case dmlex.IDeviceStatementContext:

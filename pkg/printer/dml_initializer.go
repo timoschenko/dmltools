@@ -19,11 +19,17 @@ func (p *Printer) printSingleInitializerArray(
 	)
 	defer singleInitializerElementGroup()
 
-	for _, childRaw := range node.GetChildren() {
+	return p.printSingleInitializerItems(node.GetChildren())
+}
+
+// printSingleInitializerItems emits child initializers and comma separators
+// inside the active initializer wrap group.
+func (p *Printer) printSingleInitializerItems(children []antlr.Tree) error {
+	for _, childRaw := range children {
 		switch child := childRaw.(type) {
 		case dmlex.ISingleInitializerContext:
 			if err := p.printSingleInitializer(child); err != nil {
-				return nil
+				return err
 			}
 		case antlr.TerminalNode:
 			assertLazy(func() bool {
@@ -201,21 +207,47 @@ func (p *Printer) printArgumentsList(node dmlex.IArgumentsListContext) error {
 	endGroup := p.LayoutEngine.BeginWrapGroup("ArgumentsList")
 	defer endGroup()
 
+	var endElementsGroup func()
+	endElements := func() {
+		if endElementsGroup != nil {
+			endElementsGroup()
+			endElementsGroup = nil
+		}
+	}
+	defer endElements()
+
 	for _, childRaw := range node.GetChildren() {
 		switch child := childRaw.(type) {
-		case dmlex.ISingleInitializerArrayContext:
-			if err := p.printSingleInitializerArray(child); err != nil {
-				return err
-			}
 		case antlr.TerminalNode:
+			tt := dmlex.GetTokenType(child.GetSymbol())
 			assertLazy(func() bool {
-				switch dmlex.GetTokenType(child.GetSymbol()) {
-				case dmlex.TokenLparen, dmlex.TokenRparen:
+				switch tt {
+				case dmlex.TokenLparen,
+					dmlex.TokenComma,
+					dmlex.TokenRparen:
 					return true
 				}
 				return false
 			}, "token is not supported")
+
+			if tt == dmlex.TokenRparen {
+				endElements()
+			}
 			if err := p.pushTokenRangeFromRightiest(child); err != nil {
+				return err
+			}
+			if tt == dmlex.TokenLparen {
+				endElementsGroup = p.LayoutEngine.BeginWrapGroup(
+					"singleInitializerArray",
+				)
+			}
+		case dmlex.ISingleInitializerContext:
+			if err := p.printSingleInitializer(child); err != nil {
+				return err
+			}
+		case dmlex.ISingleInitializerArrayContext:
+			children := child.GetChildren()
+			if err := p.printSingleInitializerItems(children); err != nil {
 				return err
 			}
 		default:

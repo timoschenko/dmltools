@@ -22,7 +22,20 @@ func hasNestedArrayLiteral_Workaround(node antlr.Tree) bool {
 			return true
 		case dmlex.IExpression_listContext,
 			dmlex.IExpression_list_ntc_nonemptyContext,
-			dmlex.IExpressionContext:
+			dmlex.IExpressionContext,
+			dmlex.ILogicalOrExprContext,
+			dmlex.ILogicalAndExprContext,
+			dmlex.IBitwiseOrExprContext,
+			dmlex.IBitwiseXorExprContext,
+			dmlex.IBitwiseAndExprContext,
+			dmlex.IEqualityExprContext,
+			dmlex.IRelationalExprContext,
+			dmlex.IShiftExprContext,
+			dmlex.IAdditiveExprContext,
+			dmlex.IMultiplicativeExprContext,
+			dmlex.IUnaryExprContext,
+			dmlex.IPostfixExprContext,
+			dmlex.IPrimaryExprContext:
 			if hasNestedArrayLiteral_Workaround(c) {
 				return true
 			}
@@ -53,7 +66,7 @@ func ensureSpaceForUnaryExpr_Workaround(
 	if !ok {
 		return false
 	}
-	exprNode, ok := children[1].(dmlex.IExpressionContext)
+	exprNode, ok := children[1].(antlr.ParserRuleContext)
 	if !ok {
 		return false
 	}

@@ -691,3 +691,107 @@ func TestDocumentSymbol_EmptyAndDML12Caching(t *testing.T) {
 		)
 	}
 }
+
+func TestDocumentSymbol_TypeofFields(t *testing.T) {
+	dir := t.TempDir()
+	h := initSyncHarness(t, dir)
+	docURI := uri.File(filepath.Join(dir, "typeof_fields.dml"))
+
+	content := strings.Join([]string{
+		"dml 1.4;",
+		"device dev;",
+		"typedef typeof *a.b->c alias_t;",
+		"typedef struct typeof_s {",
+		"    typeof(x + y) paren_tf;",
+		"    typeof *a.b->c unparen_tf;",
+		"} typeof_s_t;",
+	}, "\n") + "\n"
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	openAndWait(t, ctx, h, docURI, content)
+
+	res, err := h.client.DocumentSymbol(ctx, &protocol.DocumentSymbolParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+	})
+	if err != nil {
+		t.Fatalf("DocumentSymbol request failed: %v", err)
+	}
+
+	syms, ok := res.(protocol.DocumentSymbolSlice)
+	if !ok {
+		t.Fatalf("expected DocumentSymbolSlice, got %T", res)
+	}
+	verifySymbolHierarchy(t, syms)
+
+	aliasSym, foundAlias := findDocSymbol(syms, "alias_t")
+	if !foundAlias || aliasSym.Kind != protocol.SymbolKindTypeParameter {
+		t.Fatalf("alias_t not found or wrong kind: %+v", aliasSym)
+	}
+
+	structSym, foundStruct := findDocSymbol(syms, "typeof_s_t")
+	if !foundStruct || structSym.Kind != protocol.SymbolKindStruct {
+		t.Fatalf("typeof_s_t not found or wrong kind: %+v", structSym)
+	}
+
+	for _, fieldName := range []string{"paren_tf", "unparen_tf"} {
+		f, found := findDocSymbol(structSym.Children, fieldName)
+		if !found {
+			t.Errorf("field %s not found", fieldName)
+			continue
+		}
+		if f.Detail == nil || *f.Detail != "typeof" {
+			t.Errorf("field %s detail = %v, want typeof", fieldName, f.Detail)
+		}
+	}
+}
+
+func TestDocumentSymbol_ObjectElseIf(t *testing.T) {
+	dir := t.TempDir()
+	h := initSyncHarness(t, dir)
+	docURI := uri.File(filepath.Join(dir, "object_elseif.dml"))
+
+	content := strings.Join([]string{
+		"dml 1.4;",
+		"device dev;",
+		"bank regs {",
+		"    #if (COND_A) {",
+		"        register r_a size 4 @ 0x0;",
+		"    } #else #if (COND_B) {",
+		"        register r_b size 4 @ 0x4;",
+		"    } #else {",
+		"        register r_c size 4 @ 0x8;",
+		"    }",
+		"}",
+	}, "\n") + "\n"
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	openAndWait(t, ctx, h, docURI, content)
+
+	res, err := h.client.DocumentSymbol(ctx, &protocol.DocumentSymbolParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+	})
+	if err != nil {
+		t.Fatalf("DocumentSymbol request failed: %v", err)
+	}
+
+	syms, ok := res.(protocol.DocumentSymbolSlice)
+	if !ok {
+		t.Fatalf("expected DocumentSymbolSlice, got %T", res)
+	}
+	verifySymbolHierarchy(t, syms)
+
+	bank, ok := findDocSymbol(syms, "regs")
+	if !ok {
+		t.Fatalf("bank regs not found: %+v", syms)
+	}
+	for _, regName := range []string{"r_a", "r_b", "r_c"} {
+		reg, found := findDocSymbol(bank.Children, regName)
+		if !found || reg.Kind != protocol.SymbolKindClass {
+			t.Errorf("register %s missing or wrong kind: %+v", regName, reg)
+		}
+	}
+}

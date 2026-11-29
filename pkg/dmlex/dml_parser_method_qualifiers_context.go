@@ -14,8 +14,8 @@ type IMethodQualifiersContext interface {
 	GetParser() antlr.Parser
 
 	// Getter signatures
-	INDEPENDENT() antlr.TerminalNode
 	SHARED() antlr.TerminalNode
+	INDEPENDENT() antlr.TerminalNode
 	STARTUP() antlr.TerminalNode
 	MEMOIZED() antlr.TerminalNode
 	INLINE() antlr.TerminalNode
@@ -33,12 +33,12 @@ func (*MethodQualifiersContext) IsMethodQualifiersContext() {}
 
 func (s *MethodQualifiersContext) GetParser() antlr.Parser { return s.parser }
 
-func (s *MethodQualifiersContext) INDEPENDENT() antlr.TerminalNode {
-	return s.GetToken(dmlParserINDEPENDENT, 0)
-}
-
 func (s *MethodQualifiersContext) SHARED() antlr.TerminalNode {
 	return s.GetToken(dmlParserSHARED, 0)
+}
+
+func (s *MethodQualifiersContext) INDEPENDENT() antlr.TerminalNode {
+	return s.GetToken(dmlParserINDEPENDENT, 0)
 }
 
 func (s *MethodQualifiersContext) STARTUP() antlr.TerminalNode {

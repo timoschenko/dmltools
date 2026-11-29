@@ -26,12 +26,6 @@ func (s *BasedmlListener) EnterDml(ctx *DmlContext) {}
 // ExitDml is called when production dml is exited.
 func (s *BasedmlListener) ExitDml(ctx *DmlContext) {}
 
-// EnterDmlCode is called when production dmlCode is entered.
-func (s *BasedmlListener) EnterDmlCode(ctx *DmlCodeContext) {}
-
-// ExitDmlCode is called when production dmlCode is exited.
-func (s *BasedmlListener) ExitDmlCode(ctx *DmlCodeContext) {}
-
 // EnterDmlTag is called when production dmlTag is entered.
 func (s *BasedmlListener) EnterDmlTag(ctx *DmlTagContext) {}
 
@@ -420,6 +414,30 @@ func (s *BasedmlListener) EnterTypeof(ctx *TypeofContext) {}
 // ExitTypeof is called when production typeof is exited.
 func (s *BasedmlListener) ExitTypeof(ctx *TypeofContext) {}
 
+// EnterTypeofPostfixExpr is called when production typeofPostfixExpr is entered.
+func (s *BasedmlListener) EnterTypeofPostfixExpr(ctx *TypeofPostfixExprContext) {}
+
+// ExitTypeofPostfixExpr is called when production typeofPostfixExpr is exited.
+func (s *BasedmlListener) ExitTypeofPostfixExpr(ctx *TypeofPostfixExprContext) {}
+
+// EnterTypeofPrefixExpr is called when production typeofPrefixExpr is entered.
+func (s *BasedmlListener) EnterTypeofPrefixExpr(ctx *TypeofPrefixExprContext) {}
+
+// ExitTypeofPrefixExpr is called when production typeofPrefixExpr is exited.
+func (s *BasedmlListener) ExitTypeofPrefixExpr(ctx *TypeofPrefixExprContext) {}
+
+// EnterTypeofSizeoftypeExpr is called when production typeofSizeoftypeExpr is entered.
+func (s *BasedmlListener) EnterTypeofSizeoftypeExpr(ctx *TypeofSizeoftypeExprContext) {}
+
+// ExitTypeofSizeoftypeExpr is called when production typeofSizeoftypeExpr is exited.
+func (s *BasedmlListener) ExitTypeofSizeoftypeExpr(ctx *TypeofSizeoftypeExprContext) {}
+
+// EnterTypeofNewExpr is called when production typeofNewExpr is entered.
+func (s *BasedmlListener) EnterTypeofNewExpr(ctx *TypeofNewExprContext) {}
+
+// ExitTypeofNewExpr is called when production typeofNewExpr is exited.
+func (s *BasedmlListener) ExitTypeofNewExpr(ctx *TypeofNewExprContext) {}
+
 // EnterStructDecls is called when production structDecls is entered.
 func (s *BasedmlListener) EnterStructDecls(ctx *StructDeclsContext) {}
 
@@ -498,101 +516,47 @@ func (s *BasedmlListener) EnterAssignop(ctx *AssignopContext) {}
 // ExitAssignop is called when production assignop is exited.
 func (s *BasedmlListener) ExitAssignop(ctx *AssignopContext) {}
 
-// EnterNewExpr is called when production newExpr is entered.
-func (s *BasedmlListener) EnterNewExpr(ctx *NewExprContext) {}
+// EnterExpression is called when production expression is entered.
+func (s *BasedmlListener) EnterExpression(ctx *ExpressionContext) {}
 
-// ExitNewExpr is called when production newExpr is exited.
-func (s *BasedmlListener) ExitNewExpr(ctx *NewExprContext) {}
+// ExitExpression is called when production expression is exited.
+func (s *BasedmlListener) ExitExpression(ctx *ExpressionContext) {}
 
-// EnterTernaryConstIfExpr is called when production ternaryConstIfExpr is entered.
-func (s *BasedmlListener) EnterTernaryConstIfExpr(ctx *TernaryConstIfExprContext) {}
+// EnterLogicalOrExpr is called when production logicalOrExpr is entered.
+func (s *BasedmlListener) EnterLogicalOrExpr(ctx *LogicalOrExprContext) {}
 
-// ExitTernaryConstIfExpr is called when production ternaryConstIfExpr is exited.
-func (s *BasedmlListener) ExitTernaryConstIfExpr(ctx *TernaryConstIfExprContext) {}
+// ExitLogicalOrExpr is called when production logicalOrExpr is exited.
+func (s *BasedmlListener) ExitLogicalOrExpr(ctx *LogicalOrExprContext) {}
 
-// EnterCastExpr is called when production castExpr is entered.
-func (s *BasedmlListener) EnterCastExpr(ctx *CastExprContext) {}
+// EnterLogicalAndExpr is called when production logicalAndExpr is entered.
+func (s *BasedmlListener) EnterLogicalAndExpr(ctx *LogicalAndExprContext) {}
 
-// ExitCastExpr is called when production castExpr is exited.
-func (s *BasedmlListener) ExitCastExpr(ctx *CastExprContext) {}
+// ExitLogicalAndExpr is called when production logicalAndExpr is exited.
+func (s *BasedmlListener) ExitLogicalAndExpr(ctx *LogicalAndExprContext) {}
 
-// EnterDefinedExpr is called when production definedExpr is entered.
-func (s *BasedmlListener) EnterDefinedExpr(ctx *DefinedExprContext) {}
+// EnterBitwiseOrExpr is called when production bitwiseOrExpr is entered.
+func (s *BasedmlListener) EnterBitwiseOrExpr(ctx *BitwiseOrExprContext) {}
 
-// ExitDefinedExpr is called when production definedExpr is exited.
-func (s *BasedmlListener) ExitDefinedExpr(ctx *DefinedExprContext) {}
+// ExitBitwiseOrExpr is called when production bitwiseOrExpr is exited.
+func (s *BasedmlListener) ExitBitwiseOrExpr(ctx *BitwiseOrExprContext) {}
 
-// EnterLogicalExpr is called when production logicalExpr is entered.
-func (s *BasedmlListener) EnterLogicalExpr(ctx *LogicalExprContext) {}
+// EnterBitwiseXorExpr is called when production bitwiseXorExpr is entered.
+func (s *BasedmlListener) EnterBitwiseXorExpr(ctx *BitwiseXorExprContext) {}
 
-// ExitLogicalExpr is called when production logicalExpr is exited.
-func (s *BasedmlListener) ExitLogicalExpr(ctx *LogicalExprContext) {}
+// ExitBitwiseXorExpr is called when production bitwiseXorExpr is exited.
+func (s *BasedmlListener) ExitBitwiseXorExpr(ctx *BitwiseXorExprContext) {}
 
-// EnterBitSliceExpr is called when production bitSliceExpr is entered.
-func (s *BasedmlListener) EnterBitSliceExpr(ctx *BitSliceExprContext) {}
+// EnterBitwiseAndExpr is called when production bitwiseAndExpr is entered.
+func (s *BasedmlListener) EnterBitwiseAndExpr(ctx *BitwiseAndExprContext) {}
 
-// ExitBitSliceExpr is called when production bitSliceExpr is exited.
-func (s *BasedmlListener) ExitBitSliceExpr(ctx *BitSliceExprContext) {}
+// ExitBitwiseAndExpr is called when production bitwiseAndExpr is exited.
+func (s *BasedmlListener) ExitBitwiseAndExpr(ctx *BitwiseAndExprContext) {}
 
-// EnterEachExpr is called when production eachExpr is entered.
-func (s *BasedmlListener) EnterEachExpr(ctx *EachExprContext) {}
+// EnterEqualityExpr is called when production equalityExpr is entered.
+func (s *BasedmlListener) EnterEqualityExpr(ctx *EqualityExprContext) {}
 
-// ExitEachExpr is called when production eachExpr is exited.
-func (s *BasedmlListener) ExitEachExpr(ctx *EachExprContext) {}
-
-// EnterAdditiveExpr is called when production additiveExpr is entered.
-func (s *BasedmlListener) EnterAdditiveExpr(ctx *AdditiveExprContext) {}
-
-// ExitAdditiveExpr is called when production additiveExpr is exited.
-func (s *BasedmlListener) ExitAdditiveExpr(ctx *AdditiveExprContext) {}
-
-// EnterBitwiseNotExpr is called when production bitwiseNotExpr is entered.
-func (s *BasedmlListener) EnterBitwiseNotExpr(ctx *BitwiseNotExprContext) {}
-
-// ExitBitwiseNotExpr is called when production bitwiseNotExpr is exited.
-func (s *BasedmlListener) ExitBitwiseNotExpr(ctx *BitwiseNotExprContext) {}
-
-// EnterParenExpr is called when production parenExpr is entered.
-func (s *BasedmlListener) EnterParenExpr(ctx *ParenExprContext) {}
-
-// ExitParenExpr is called when production parenExpr is exited.
-func (s *BasedmlListener) ExitParenExpr(ctx *ParenExprContext) {}
-
-// EnterUnaryExpr is called when production unaryExpr is entered.
-func (s *BasedmlListener) EnterUnaryExpr(ctx *UnaryExprContext) {}
-
-// ExitUnaryExpr is called when production unaryExpr is exited.
-func (s *BasedmlListener) ExitUnaryExpr(ctx *UnaryExprContext) {}
-
-// EnterArrayAccessExpr is called when production arrayAccessExpr is entered.
-func (s *BasedmlListener) EnterArrayAccessExpr(ctx *ArrayAccessExprContext) {}
-
-// ExitArrayAccessExpr is called when production arrayAccessExpr is exited.
-func (s *BasedmlListener) ExitArrayAccessExpr(ctx *ArrayAccessExprContext) {}
-
-// EnterFunctionCallExpr is called when production functionCallExpr is entered.
-func (s *BasedmlListener) EnterFunctionCallExpr(ctx *FunctionCallExprContext) {}
-
-// ExitFunctionCallExpr is called when production functionCallExpr is exited.
-func (s *BasedmlListener) ExitFunctionCallExpr(ctx *FunctionCallExprContext) {}
-
-// EnterMemberAccessExpr is called when production memberAccessExpr is entered.
-func (s *BasedmlListener) EnterMemberAccessExpr(ctx *MemberAccessExprContext) {}
-
-// ExitMemberAccessExpr is called when production memberAccessExpr is exited.
-func (s *BasedmlListener) ExitMemberAccessExpr(ctx *MemberAccessExprContext) {}
-
-// EnterTernaryIfExpr is called when production ternaryIfExpr is entered.
-func (s *BasedmlListener) EnterTernaryIfExpr(ctx *TernaryIfExprContext) {}
-
-// ExitTernaryIfExpr is called when production ternaryIfExpr is exited.
-func (s *BasedmlListener) ExitTernaryIfExpr(ctx *TernaryIfExprContext) {}
-
-// EnterPostIncrementExpr is called when production postIncrementExpr is entered.
-func (s *BasedmlListener) EnterPostIncrementExpr(ctx *PostIncrementExprContext) {}
-
-// ExitPostIncrementExpr is called when production postIncrementExpr is exited.
-func (s *BasedmlListener) ExitPostIncrementExpr(ctx *PostIncrementExprContext) {}
+// ExitEqualityExpr is called when production equalityExpr is exited.
+func (s *BasedmlListener) ExitEqualityExpr(ctx *EqualityExprContext) {}
 
 // EnterRelationalExpr is called when production relationalExpr is entered.
 func (s *BasedmlListener) EnterRelationalExpr(ctx *RelationalExprContext) {}
@@ -600,71 +564,17 @@ func (s *BasedmlListener) EnterRelationalExpr(ctx *RelationalExprContext) {}
 // ExitRelationalExpr is called when production relationalExpr is exited.
 func (s *BasedmlListener) ExitRelationalExpr(ctx *RelationalExprContext) {}
 
-// EnterPreIncrementExpr is called when production preIncrementExpr is entered.
-func (s *BasedmlListener) EnterPreIncrementExpr(ctx *PreIncrementExprContext) {}
-
-// ExitPreIncrementExpr is called when production preIncrementExpr is exited.
-func (s *BasedmlListener) ExitPreIncrementExpr(ctx *PreIncrementExprContext) {}
-
-// EnterSizeoftypeExpr is called when production sizeoftypeExpr is entered.
-func (s *BasedmlListener) EnterSizeoftypeExpr(ctx *SizeoftypeExprContext) {}
-
-// ExitSizeoftypeExpr is called when production sizeoftypeExpr is exited.
-func (s *BasedmlListener) ExitSizeoftypeExpr(ctx *SizeoftypeExprContext) {}
-
 // EnterShiftExpr is called when production shiftExpr is entered.
 func (s *BasedmlListener) EnterShiftExpr(ctx *ShiftExprContext) {}
 
 // ExitShiftExpr is called when production shiftExpr is exited.
 func (s *BasedmlListener) ExitShiftExpr(ctx *ShiftExprContext) {}
 
-// EnterAddressofExpr is called when production addressofExpr is entered.
-func (s *BasedmlListener) EnterAddressofExpr(ctx *AddressofExprContext) {}
+// EnterAdditiveExpr is called when production additiveExpr is entered.
+func (s *BasedmlListener) EnterAdditiveExpr(ctx *AdditiveExprContext) {}
 
-// ExitAddressofExpr is called when production addressofExpr is exited.
-func (s *BasedmlListener) ExitAddressofExpr(ctx *AddressofExprContext) {}
-
-// EnterBitwiseExpr is called when production bitwiseExpr is entered.
-func (s *BasedmlListener) EnterBitwiseExpr(ctx *BitwiseExprContext) {}
-
-// ExitBitwiseExpr is called when production bitwiseExpr is exited.
-func (s *BasedmlListener) ExitBitwiseExpr(ctx *BitwiseExprContext) {}
-
-// EnterSizeofExpr is called when production sizeofExpr is entered.
-func (s *BasedmlListener) EnterSizeofExpr(ctx *SizeofExprContext) {}
-
-// ExitSizeofExpr is called when production sizeofExpr is exited.
-func (s *BasedmlListener) ExitSizeofExpr(ctx *SizeofExprContext) {}
-
-// EnterLiteralAtom is called when production literalAtom is entered.
-func (s *BasedmlListener) EnterLiteralAtom(ctx *LiteralAtomContext) {}
-
-// ExitLiteralAtom is called when production literalAtom is exited.
-func (s *BasedmlListener) ExitLiteralAtom(ctx *LiteralAtomContext) {}
-
-// EnterNotExpr is called when production notExpr is entered.
-func (s *BasedmlListener) EnterNotExpr(ctx *NotExprContext) {}
-
-// ExitNotExpr is called when production notExpr is exited.
-func (s *BasedmlListener) ExitNotExpr(ctx *NotExprContext) {}
-
-// EnterDerefExpr is called when production derefExpr is entered.
-func (s *BasedmlListener) EnterDerefExpr(ctx *DerefExprContext) {}
-
-// ExitDerefExpr is called when production derefExpr is exited.
-func (s *BasedmlListener) ExitDerefExpr(ctx *DerefExprContext) {}
-
-// EnterStringifyExpr is called when production stringifyExpr is entered.
-func (s *BasedmlListener) EnterStringifyExpr(ctx *StringifyExprContext) {}
-
-// ExitStringifyExpr is called when production stringifyExpr is exited.
-func (s *BasedmlListener) ExitStringifyExpr(ctx *StringifyExprContext) {}
-
-// EnterArrayLiteralExpr is called when production arrayLiteralExpr is entered.
-func (s *BasedmlListener) EnterArrayLiteralExpr(ctx *ArrayLiteralExprContext) {}
-
-// ExitArrayLiteralExpr is called when production arrayLiteralExpr is exited.
-func (s *BasedmlListener) ExitArrayLiteralExpr(ctx *ArrayLiteralExprContext) {}
+// ExitAdditiveExpr is called when production additiveExpr is exited.
+func (s *BasedmlListener) ExitAdditiveExpr(ctx *AdditiveExprContext) {}
 
 // EnterMultiplicativeExpr is called when production multiplicativeExpr is entered.
 func (s *BasedmlListener) EnterMultiplicativeExpr(ctx *MultiplicativeExprContext) {}
@@ -672,11 +582,77 @@ func (s *BasedmlListener) EnterMultiplicativeExpr(ctx *MultiplicativeExprContext
 // ExitMultiplicativeExpr is called when production multiplicativeExpr is exited.
 func (s *BasedmlListener) ExitMultiplicativeExpr(ctx *MultiplicativeExprContext) {}
 
-// EnterEqualityExpr is called when production equalityExpr is entered.
-func (s *BasedmlListener) EnterEqualityExpr(ctx *EqualityExprContext) {}
+// EnterPostfixUnaryExpr is called when production postfixUnaryExpr is entered.
+func (s *BasedmlListener) EnterPostfixUnaryExpr(ctx *PostfixUnaryExprContext) {}
 
-// ExitEqualityExpr is called when production equalityExpr is exited.
-func (s *BasedmlListener) ExitEqualityExpr(ctx *EqualityExprContext) {}
+// ExitPostfixUnaryExpr is called when production postfixUnaryExpr is exited.
+func (s *BasedmlListener) ExitPostfixUnaryExpr(ctx *PostfixUnaryExprContext) {}
+
+// EnterPrefixUnaryExpr is called when production prefixUnaryExpr is entered.
+func (s *BasedmlListener) EnterPrefixUnaryExpr(ctx *PrefixUnaryExprContext) {}
+
+// ExitPrefixUnaryExpr is called when production prefixUnaryExpr is exited.
+func (s *BasedmlListener) ExitPrefixUnaryExpr(ctx *PrefixUnaryExprContext) {}
+
+// EnterSizeoftypeUnparenExpr is called when production sizeoftypeUnparenExpr is entered.
+func (s *BasedmlListener) EnterSizeoftypeUnparenExpr(ctx *SizeoftypeUnparenExprContext) {}
+
+// ExitSizeoftypeUnparenExpr is called when production sizeoftypeUnparenExpr is exited.
+func (s *BasedmlListener) ExitSizeoftypeUnparenExpr(ctx *SizeoftypeUnparenExprContext) {}
+
+// EnterNewExpr is called when production newExpr is entered.
+func (s *BasedmlListener) EnterNewExpr(ctx *NewExprContext) {}
+
+// ExitNewExpr is called when production newExpr is exited.
+func (s *BasedmlListener) ExitNewExpr(ctx *NewExprContext) {}
+
+// EnterPostfixExpr is called when production postfixExpr is entered.
+func (s *BasedmlListener) EnterPostfixExpr(ctx *PostfixExprContext) {}
+
+// ExitPostfixExpr is called when production postfixExpr is exited.
+func (s *BasedmlListener) ExitPostfixExpr(ctx *PostfixExprContext) {}
+
+// EnterCastExpr is called when production castExpr is entered.
+func (s *BasedmlListener) EnterCastExpr(ctx *CastExprContext) {}
+
+// ExitCastExpr is called when production castExpr is exited.
+func (s *BasedmlListener) ExitCastExpr(ctx *CastExprContext) {}
+
+// EnterStringifyExpr is called when production stringifyExpr is entered.
+func (s *BasedmlListener) EnterStringifyExpr(ctx *StringifyExprContext) {}
+
+// ExitStringifyExpr is called when production stringifyExpr is exited.
+func (s *BasedmlListener) ExitStringifyExpr(ctx *StringifyExprContext) {}
+
+// EnterEachExpr is called when production eachExpr is entered.
+func (s *BasedmlListener) EnterEachExpr(ctx *EachExprContext) {}
+
+// ExitEachExpr is called when production eachExpr is exited.
+func (s *BasedmlListener) ExitEachExpr(ctx *EachExprContext) {}
+
+// EnterSizeoftypeParenExpr is called when production sizeoftypeParenExpr is entered.
+func (s *BasedmlListener) EnterSizeoftypeParenExpr(ctx *SizeoftypeParenExprContext) {}
+
+// ExitSizeoftypeParenExpr is called when production sizeoftypeParenExpr is exited.
+func (s *BasedmlListener) ExitSizeoftypeParenExpr(ctx *SizeoftypeParenExprContext) {}
+
+// EnterParenExpr is called when production parenExpr is entered.
+func (s *BasedmlListener) EnterParenExpr(ctx *ParenExprContext) {}
+
+// ExitParenExpr is called when production parenExpr is exited.
+func (s *BasedmlListener) ExitParenExpr(ctx *ParenExprContext) {}
+
+// EnterArrayLiteralExpr is called when production arrayLiteralExpr is entered.
+func (s *BasedmlListener) EnterArrayLiteralExpr(ctx *ArrayLiteralExprContext) {}
+
+// ExitArrayLiteralExpr is called when production arrayLiteralExpr is exited.
+func (s *BasedmlListener) ExitArrayLiteralExpr(ctx *ArrayLiteralExprContext) {}
+
+// EnterLiteralAtom is called when production literalAtom is entered.
+func (s *BasedmlListener) EnterLiteralAtom(ctx *LiteralAtomContext) {}
+
+// ExitLiteralAtom is called when production literalAtom is exited.
+func (s *BasedmlListener) ExitLiteralAtom(ctx *LiteralAtomContext) {}
 
 // EnterNumericLiteral is called when production numericLiteral is entered.
 func (s *BasedmlListener) EnterNumericLiteral(ctx *NumericLiteralContext) {}
@@ -707,12 +683,6 @@ func (s *BasedmlListener) EnterUtf8_sconst(ctx *Utf8_sconstContext) {}
 
 // ExitUtf8_sconst is called when production utf8_sconst is exited.
 func (s *BasedmlListener) ExitUtf8_sconst(ctx *Utf8_sconstContext) {}
-
-// EnterTypeoparg is called when production typeoparg is entered.
-func (s *BasedmlListener) EnterTypeoparg(ctx *TypeopargContext) {}
-
-// ExitTypeoparg is called when production typeoparg is exited.
-func (s *BasedmlListener) ExitTypeoparg(ctx *TypeopargContext) {}
 
 // EnterEndianflag is called when production endianflag is entered.
 func (s *BasedmlListener) EnterEndianflag(ctx *EndianflagContext) {}
@@ -789,12 +759,6 @@ func (s *BasedmlListener) EnterArgumentsList(ctx *ArgumentsListContext) {}
 
 // ExitArgumentsList is called when production argumentsList is exited.
 func (s *BasedmlListener) ExitArgumentsList(ctx *ArgumentsListContext) {}
-
-// EnterArgumentsListEmpty is called when production argumentsListEmpty is entered.
-func (s *BasedmlListener) EnterArgumentsListEmpty(ctx *ArgumentsListEmptyContext) {}
-
-// ExitArgumentsListEmpty is called when production argumentsListEmpty is exited.
-func (s *BasedmlListener) ExitArgumentsListEmpty(ctx *ArgumentsListEmptyContext) {}
 
 // EnterStatement is called when production statement is entered.
 func (s *BasedmlListener) EnterStatement(ctx *StatementContext) {}

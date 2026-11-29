@@ -72,6 +72,18 @@ func TestReturnStatement(t *testing.T) {
 			expected: "return (\n    very_long_variable_name_a,\n    very_long_variable_name_b,\n    very_long_variable_name_c\n);",
 			pc:       func(f func()) { f() },
 		},
+		{
+			name:     "11-tuple-return-wrap-items-fit",
+			code:     "return (very_long_variable_name_a_xyz, b);",
+			expected: "return (\n    very_long_variable_name_a_xyz, b\n);",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "12-tuple-return-first-comma-comments",
+			code:     "return (a /* c1 */, /* c2 */ b, c);",
+			expected: "return (a /* c1 */, /* c2 */ b, c);",
+			pc:       func(f func()) { f() },
+		},
 	}
 
 	runPrinterTestsuite(t, runPrinterMethodTestCase, testCases, lineCap)

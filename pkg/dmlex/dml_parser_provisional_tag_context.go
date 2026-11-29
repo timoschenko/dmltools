@@ -15,8 +15,8 @@ type IProvisionalTagContext interface {
 
 	// Getter signatures
 	PROVISIONAL() antlr.TerminalNode
-	IdentList() IIdentListContext
 	SEMI() antlr.TerminalNode
+	IdentList() IIdentListContext
 	LPAREN() antlr.TerminalNode
 	RPAREN() antlr.TerminalNode
 
@@ -37,6 +37,10 @@ func (s *ProvisionalTagContext) PROVISIONAL() antlr.TerminalNode {
 	return s.GetToken(dmlParserPROVISIONAL, 0)
 }
 
+func (s *ProvisionalTagContext) SEMI() antlr.TerminalNode {
+	return s.GetToken(dmlParserSEMI, 0)
+}
+
 func (s *ProvisionalTagContext) IdentList() IIdentListContext {
 	var t antlr.RuleContext
 	for _, ctx := range s.GetChildren() {
@@ -51,10 +55,6 @@ func (s *ProvisionalTagContext) IdentList() IIdentListContext {
 	}
 
 	return t.(IIdentListContext)
-}
-
-func (s *ProvisionalTagContext) SEMI() antlr.TerminalNode {
-	return s.GetToken(dmlParserSEMI, 0)
 }
 
 func (s *ProvisionalTagContext) LPAREN() antlr.TerminalNode {

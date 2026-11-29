@@ -475,6 +475,62 @@ func TestPrintTypes_Typeof(t *testing.T) {
 			expected: "typedef typeof(a + b) t_t;\n",
 			pc:       func(f func()) { f() },
 		},
+		{
+			name:     "03-unparen-ident",
+			code:     "  typedef   typeof   ident   t_t;\n",
+			expected: "typedef typeof ident t_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "04-unparen-deref",
+			code:     "typedef   typeof   *  ptr   t_t;\n",
+			expected: "typedef typeof *ptr t_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "05-unparen-multi-unary",
+			code:     "typedef   typeof   **  &  ptr   t_t;\n",
+			expected: "typedef typeof **&ptr t_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "06-unparen-member-chain",
+			code:     "typedef   typeof   &  a . b -> c   t_t;\n",
+			expected: "typedef typeof &a.b->c t_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "07-unparen-comments",
+			code:     "typedef typeof /*0*/ * /*1*/ a . b -> c t_t;\n",
+			expected: "typedef typeof /*0*/ */*1*/ a.b->c t_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name: "08-unparen-wrap",
+			code: "typedef typeof " +
+				"*very_long_obj.member_a->member_b.member_c t_t;\n",
+			expected: "typedef typeof *very_long_obj.member_a\n" +
+				"->member_b.member_c t_t;\n",
+			pc: func(f func()) { f() },
+		},
+		{
+			name:     "09-unparen-subscript-member",
+			code:     "typedef   typeof   a [ 0 ] . b   t_t;\n",
+			expected: "typedef typeof a[0].b t_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "10-unparen-call-sizeof-cast",
+			code:     "typedef typeof f ( ) a_t;\ntypedef typeof sizeof a b_t;\ntypedef typeof cast ( 0 , int ) c_t;\n",
+			expected: "typedef typeof f() a_t;\ntypedef typeof sizeof a b_t;\ntypedef typeof cast(0, int) c_t;\n",
+			pc:       func(f func()) { f() },
+		},
+		{
+			name:     "11-paren-member-and-new",
+			code:     "typedef typeof ( s ) . f a_t;\ntypedef typeof new s_t [ 2 ] . f b_t;\n",
+			expected: "typedef typeof(s).f a_t;\ntypedef typeof new s_t[2].f b_t;\n",
+			pc:       func(f func()) { f() },
+		},
 	}
 
 	runPrinterTestsuite(t, runPrinterTestCase, testCases, lineCap)

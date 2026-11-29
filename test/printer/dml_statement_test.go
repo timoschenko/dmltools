@@ -530,9 +530,9 @@ func TestPrintToplevelIf(t *testing.T) {
 			pc:       func(f func()) { f() },
 		},
 		{
-			name:     "04-toplevel-nested-if-unbraced",
-			code:     "dml 1.4;\n\n#if (c1)\n#if (c2)\nparam p;\n",
-			expected: "dml 1.4;\n\n\n#if (c1) #if (c2) param p;\n",
+			name:     "04-toplevel-nested-if",
+			code:     "dml 1.4;\n\n#if (c1) {\n#if (c2) {\nparam p;\n}\n}\n",
+			expected: "dml 1.4;\n\n\n#if (c1) {\n    #if (c2) {\n        param p;\n    }\n}\n",
 			pc:       func(f func()) { f() },
 		},
 	}

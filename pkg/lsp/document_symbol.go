@@ -86,15 +86,14 @@ func ExtractDocumentSymbols(tree antlr.ParseTree) []protocol.DocumentSymbol {
 	}
 
 	dmlCtx, ok := tree.(*dmlex.DmlContext)
-	if !ok || dmlCtx.DmlCode() == nil {
+	if !ok || dmlCtx == nil {
 		return []protocol.DocumentSymbol{}
 	}
 
-	codeCtx := dmlCtx.DmlCode().(*dmlex.DmlCodeContext)
 	rootSymbols := make([]protocol.DocumentSymbol, 0)
 
-	if codeCtx.DeviceTag() != nil {
-		if dt, ok := codeCtx.DeviceTag().(*dmlex.DeviceTagContext); ok {
+	if dmlCtx.DeviceTag() != nil {
+		if dt, ok := dmlCtx.DeviceTag().(*dmlex.DeviceTagContext); ok {
 			name, nameRange := extractObjident(dt.Objident())
 			if name != "" && name != "_" {
 				sym := protocol.DocumentSymbol{
@@ -110,8 +109,8 @@ func ExtractDocumentSymbols(tree antlr.ParseTree) []protocol.DocumentSymbol {
 		}
 	}
 
-	if codeCtx.DeviceStatements() != nil {
-		if ds, ok := codeCtx.DeviceStatements().(*dmlex.DeviceStatementsContext); ok {
+	if dmlCtx.DeviceStatements() != nil {
+		if ds, ok := dmlCtx.DeviceStatements().(*dmlex.DeviceStatementsContext); ok {
 			rootSymbols = append(
 				rootSymbols,
 				extractDeviceStatements(ds.AllDeviceStatement())...)
@@ -723,7 +722,11 @@ func extractObjectElseStatement(
 	if !ok {
 		return nil
 	}
-	return extractObjectStatements(oes.AllObjectStatement())
+	symbols := extractObjectStatements(oes.AllObjectStatement())
+	if oif, ok := oes.ObjectIf().(*dmlex.ObjectIfContext); ok {
+		symbols = append(symbols, extractObjectIf(oif)...)
+	}
+	return symbols
 }
 
 func extractCompositeMembers(
