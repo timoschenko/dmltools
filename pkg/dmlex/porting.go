@@ -348,6 +348,9 @@ func (t *TokenType) UnmarshalText(text []byte) error {
 }
 
 func GetTokenType(token antlr.Token) TokenType {
+	if token == nil {
+		return TokenUnknown
+	}
 	return TokenType(token.GetTokenType())
 }
 

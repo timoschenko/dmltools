@@ -163,6 +163,10 @@ jobs:
         timeout-minutes: 6
         run: make test
 
+      - name: Test Race (make test-race)
+        timeout-minutes: 10
+        run: make test-race
+
       - name: Test Ndebug (make test-ndebug)
         timeout-minutes: 6
         run: make test-ndebug

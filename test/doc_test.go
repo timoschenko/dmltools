@@ -96,6 +96,7 @@ func TestPackageDocumentation(t *testing.T) {
 // TestGoDocCommand verifies that 'go doc' executes cleanly on all pkg/ packages.
 func TestGoDocCommand(t *testing.T) {
 	pkgs := []string{
+		"./pkg/dmlast",
 		"./pkg/dmlex",
 		"./pkg/fs",
 		"./pkg/fs/lookup",

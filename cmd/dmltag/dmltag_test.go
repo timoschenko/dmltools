@@ -595,3 +595,121 @@ func TestCLI_ExcludeDashValueAndDeviceAnchoredExclude(t *testing.T) {
 		t.Errorf("keep_tpl should be present, got:\n%s", stdout.String())
 	}
 }
+
+func TestCLI_SyntaxErrorResilience(t *testing.T) {
+	dir := t.TempDir()
+	files := make([]string, 0, 4)
+
+	bad1 := filepath.Join(dir, "bad_method1.dml")
+	if err := os.WriteFile(
+		bad1,
+		[]byte("dml 1.4;\ndevice dev1;\nmethod m {}\nparam ok1 = 1;\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write bad1: %v", err)
+	}
+	files = append(files, bad1)
+
+	bad2 := filepath.Join(dir, "bad_method2.dml")
+	if err := os.WriteFile(
+		bad2,
+		[]byte("dml 1.4;\ndevice dev2;\nmethod stringify;\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write bad2: %v", err)
+	}
+	files = append(files, bad2)
+
+	bad3 := filepath.Join(dir, "bad_expr.dml")
+	if err := os.WriteFile(
+		bad3,
+		[]byte("dml 1.4;\ndevice dev3;\n#if (.foo) {\n    param p3 = 1;\n}\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write bad3: %v", err)
+	}
+	files = append(files, bad3)
+
+	bad4 := filepath.Join(dir, "bad_nested.dml")
+	if err := os.WriteFile(
+		bad4,
+		[]byte(
+			"dml 1.4;\ndevice dev4;\nbank b {\n    method broken(123) {}\n}\n",
+		),
+		0o600,
+	); err != nil {
+		t.Fatalf("write bad4: %v", err)
+	}
+	files = append(files, bad4)
+
+	// Non-strict parallel verbose run must not panic or race and returns 0.
+	var stdout, stderr bytes.Buffer
+	args := append([]string{"-v", "-W", "4", "-f", "-"}, files...)
+	code := run(args, nil, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf(
+			"run exit code = %d, want 0 (stderr: %s)",
+			code,
+			stderr.String(),
+		)
+	}
+	for _, want := range []string{"dev1\t", "dev2\t", "dev3\t", "dev4\t"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("missing %q in stdout:\n%s", want, stdout.String())
+		}
+	}
+	if !strings.Contains(stderr.String(), "syntax error(s)") {
+		t.Errorf(
+			"expected verbose syntax error warning, got:\n%s",
+			stderr.String(),
+		)
+	}
+
+	// Strict run must return 1 without panicking.
+	stdout.Reset()
+	stderr.Reset()
+	strictArgs := append([]string{"--strict", "-W", "4", "-f", "-"}, files...)
+	code = run(strictArgs, nil, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("strict exit code = %d, want 1", code)
+	}
+
+	// Device mode with syntax errors in root and imported file must not panic.
+	imp := filepath.Join(dir, "imp.dml")
+	if err := os.WriteFile(
+		imp,
+		[]byte("dml 1.4;\ntemplate tpl {\n    method m {}\n}\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("write imp: %v", err)
+	}
+	root := filepath.Join(dir, "root.dml")
+	if err := os.WriteFile(
+		root,
+		[]byte(
+			"dml 1.4;\ndevice root_dev;\nimport \"imp.dml\";\nmethod m {}\n",
+		),
+		0o600,
+	); err != nil {
+		t.Fatalf("write root: %v", err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = run(
+		[]string{"-q", "-f", "-", "--device", root},
+		nil,
+		&stdout,
+		&stderr,
+	)
+	if code != 0 {
+		t.Fatalf(
+			"device mode exit code = %d, stderr: %s",
+			code,
+			stderr.String(),
+		)
+	}
+	if !strings.Contains(stdout.String(), "root_dev\t") ||
+		!strings.Contains(stdout.String(), "tpl\t") {
+		t.Errorf("device mode missing expected tags:\n%s", stdout.String())
+	}
+}

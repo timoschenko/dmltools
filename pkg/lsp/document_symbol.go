@@ -7,8 +7,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/antlr4-go/antlr/v4"
-	"github.com/timoschenko/dmltools/pkg/dmlex"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 	"go.lsp.dev/protocol"
 )
 
@@ -77,473 +76,296 @@ func sanitizeDocumentSymbol(sym *protocol.DocumentSymbol) {
 
 // ExtractDocumentSymbols walks a parsed DML AST and extracts the document
 // symbol hierarchy.
-func ExtractDocumentSymbols(tree antlr.ParseTree) []protocol.DocumentSymbol {
-	if tree == nil {
+func ExtractDocumentSymbols(file *dmlast.File) []protocol.DocumentSymbol {
+	if file == nil {
 		return nil
 	}
-	if isDML12Tree(tree) {
+	if file.IsDML12() {
 		return []protocol.DocumentSymbol{}
 	}
 
-	dmlCtx, ok := tree.(*dmlex.DmlContext)
-	if !ok || dmlCtx == nil {
-		return []protocol.DocumentSymbol{}
-	}
-
+	src := file.Source
 	rootSymbols := make([]protocol.DocumentSymbol, 0)
 
-	if dmlCtx.DeviceTag() != nil {
-		if dt, ok := dmlCtx.DeviceTag().(*dmlex.DeviceTagContext); ok {
-			name, nameRange := extractObjident(dt.Objident())
-			if name != "" && name != "_" {
-				sym := protocol.DocumentSymbol{
-					Name:           name,
-					Detail:         new("device"),
-					Kind:           protocol.SymbolKindClass,
-					Range:          ruleRange(dt),
-					SelectionRange: nameRange,
-				}
-				sanitizeDocumentSymbol(&sym)
-				rootSymbols = append(rootSymbols, sym)
-			}
+	if dev := file.Device; dev != nil && dev.Name != nil &&
+		!dev.Name.IsPlaceholder() && dev.Name.Name != "" {
+		sym := protocol.DocumentSymbol{
+			Name:           dev.Name.Name,
+			Detail:         new("device"),
+			Kind:           protocol.SymbolKindClass,
+			Range:          toProtoRange(src, dev.NodeSpan),
+			SelectionRange: toProtoRange(src, dev.Name.NodeSpan),
 		}
+		sanitizeDocumentSymbol(&sym)
+		rootSymbols = append(rootSymbols, sym)
 	}
 
-	if dmlCtx.DeviceStatements() != nil {
-		if ds, ok := dmlCtx.DeviceStatements().(*dmlex.DeviceStatementsContext); ok {
-			rootSymbols = append(
-				rootSymbols,
-				extractDeviceStatements(ds.AllDeviceStatement())...)
-		}
-	}
-
+	rootSymbols = append(rootSymbols, extractDocDecls(src, file.Decls)...)
 	return rootSymbols
 }
 
-func extractDeviceStatements(
-	stmts []dmlex.IDeviceStatementContext,
+func extractDocDecls(
+	src *dmlast.Source,
+	decls []dmlast.Decl,
 ) []protocol.DocumentSymbol {
-	symbols := make([]protocol.DocumentSymbol, 0, len(stmts))
-	for _, stmt := range stmts {
-		symbols = append(symbols, extractDeviceStatement(stmt)...)
+	symbols := make([]protocol.DocumentSymbol, 0, len(decls))
+	for _, d := range decls {
+		symbols = append(symbols, extractDocDecl(src, d)...)
 	}
 	return symbols
 }
 
-func extractDeviceStatement(
-	stmt dmlex.IDeviceStatementContext,
+func extractDocDecl(
+	src *dmlast.Source,
+	d dmlast.Decl,
 ) []protocol.DocumentSymbol {
-	if stmt == nil {
+	if d == nil {
 		return nil
 	}
-	dsCtx, ok := stmt.(*dmlex.DeviceStatementContext)
-	if !ok {
-		return nil
-	}
-
-	switch {
-	case dsCtx.TemplateStatement() != nil:
-		if ts, ok := dsCtx.TemplateStatement().(*dmlex.TemplateStatementContext); ok {
-			return extractTemplateStatement(ts)
-		}
-	case dsCtx.Object() != nil:
-		return extractObject(dsCtx.Object())
-	case dsCtx.Param() != nil:
-		if p, ok := dsCtx.Param().(*dmlex.ParamContext); ok {
-			return extractParam(p)
-		}
-	case dsCtx.MethodUnified() != nil:
-		return extractMethodUnified(dsCtx.MethodUnified())
-	case dsCtx.ConstantStatement() != nil:
-		if cs, ok := dsCtx.ConstantStatement().(*dmlex.ConstantStatementContext); ok {
-			return extractConstantStatement(cs)
-		}
-	case dsCtx.LogGroupStatement() != nil:
-		if lgs, ok := dsCtx.LogGroupStatement().(*dmlex.LogGroupStatementContext); ok {
-			return extractLogGroupStatement(lgs)
-		}
-	case dsCtx.TypedefStatement() != nil:
-		if tds, ok := dsCtx.TypedefStatement().(*dmlex.TypedefStatementContext); ok {
-			return extractTypedefStatement(tds)
-		}
-	case dsCtx.ExternStatement() != nil:
-		if es, ok := dsCtx.ExternStatement().(*dmlex.ExternStatementContext); ok {
-			return extractExternStatement(es)
-		}
-	case dsCtx.IneachStatement() != nil:
-		if ie, ok := dsCtx.IneachStatement().(*dmlex.IneachStatementContext); ok {
-			return extractIneachStatement(ie)
-		}
-	case dsCtx.ToplevelIf() != nil:
-		if tif, ok := dsCtx.ToplevelIf().(*dmlex.ToplevelIfContext); ok {
-			return extractToplevelIf(tif)
-		}
+	switch node := d.(type) {
+	case *dmlast.TemplateDecl:
+		return extractDocTemplate(src, node)
+	case *dmlast.InEachDecl:
+		return extractDocInEach(src, node)
+	case *dmlast.ObjectDecl:
+		return extractDocObject(src, node)
+	case *dmlast.ParamDecl:
+		return extractDocParam(src, node)
+	case *dmlast.MethodDecl:
+		return extractDocMethod(src, node)
+	case *dmlast.ConstantDecl:
+		return extractDocConstant(src, node)
+	case *dmlast.LogGroupDecl:
+		return extractDocLogGroup(src, node)
+	case *dmlast.HookDecl:
+		return extractDocHook(src, node)
+	case *dmlast.VarDecl:
+		return extractDocVarDecl(src, node)
+	case *dmlast.TypedefDecl:
+		return extractDocTypedef(src, node)
+	case *dmlast.ExternDecl:
+		return extractDocExtern(src, node)
+	case *dmlast.IfDecl:
+		return extractDocIfDecl(src, node)
 	}
 	return nil
 }
 
-func extractTemplateStatement(
-	ctx *dmlex.TemplateStatementContext,
+func extractDocTemplate(
+	src *dmlast.Source,
+	node *dmlast.TemplateDecl,
 ) []protocol.DocumentSymbol {
-	name, nameRange := extractObjident(ctx.Objident())
-	if name == "" || name == "_" {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-
-	var children []protocol.DocumentSymbol
-	for _, body := range ctx.AllTemplateBody() {
-		tb, ok := body.(*dmlex.TemplateBodyContext)
-		if !ok {
-			continue
-		}
-		if tb.ObjectStatement() != nil {
-			children = append(
-				children,
-				extractObjectStatement(tb.ObjectStatement())...)
-		} else if tb.Hook_decl() != nil {
-			if hd, ok := tb.Hook_decl().(*dmlex.Hook_declContext); ok {
-				children = append(children, extractHookDecl(hd)...)
-			}
-		}
-	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           node.Name.Name,
 		Detail:         new("template"),
 		Kind:           protocol.SymbolKindInterface,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
-		Children:       children,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
+		Children:       extractDocDecls(src, node.Body),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractIneachStatement(
-	ctx *dmlex.IneachStatementContext,
+func extractDocInEach(
+	src *dmlast.Source,
+	node *dmlast.InEachDecl,
 ) []protocol.DocumentSymbol {
-	name, nameRange := formatIneachName(ctx)
-	children := extractObjectStatements(ctx.AllObjectStatement())
+	if node == nil {
+		return nil
+	}
+	name, nameRange := formatDocInEachName(src, node)
 	sym := protocol.DocumentSymbol{
 		Name:           name,
 		Detail:         new("in each"),
 		Kind:           protocol.SymbolKindNamespace,
-		Range:          ruleRange(ctx),
+		Range:          toProtoRange(src, node.NodeSpan),
 		SelectionRange: nameRange,
-		Children:       children,
+		Children:       extractDocDecls(src, node.Body),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func formatIneachName(
-	ctx *dmlex.IneachStatementContext,
+func formatDocInEachName(
+	src *dmlast.Source,
+	node *dmlast.InEachDecl,
 ) (string, protocol.Range) {
-	if ctx.IstemplateList() == nil {
-		return "in each", ruleRange(ctx)
+	if !node.TemplatesSpan.IsValid() {
+		return "in each", toProtoRange(src, node.NodeSpan)
 	}
-	nameRange := ruleRange(ctx.IstemplateList())
-	il, ok := ctx.IstemplateList().(*dmlex.IstemplateListContext)
-	if !ok {
-		return "in each " + ctx.IstemplateList().GetText(), nameRange
-	}
-	var names []string
-	for _, oid := range il.AllObjident() {
-		name, _ := extractObjident(oid)
-		if name != "" {
-			names = append(names, name)
+	nameRange := toProtoRange(src, node.TemplatesSpan)
+	names := make([]string, 0, len(node.Templates))
+	for _, oid := range node.Templates {
+		if oid != nil && oid.Name != "" {
+			names = append(names, oid.Name)
 		}
 	}
-	if il.LPAREN() != nil || len(names) > 1 {
+	if node.Paren || len(names) > 1 {
 		return "in each (" + strings.Join(names, ", ") + ")", nameRange
 	}
 	if len(names) == 1 {
 		return "in each " + names[0], nameRange
 	}
-	return "in each " + ctx.IstemplateList().GetText(), nameRange
+	return "in each " + src.Text(node.TemplatesSpan), nameRange
 }
 
-func extractObject(obj dmlex.IObjectContext) []protocol.DocumentSymbol {
-	if obj == nil {
-		return nil
-	}
-	objCtx, ok := obj.(*dmlex.ObjectContext)
-	if !ok {
-		return nil
-	}
-
-	switch {
-	case objCtx.Object_decl() != nil:
-		if od, ok := objCtx.Object_decl().(*dmlex.Object_declContext); ok {
-			return extractObjectDecl(od)
-		}
-	case objCtx.SessionOrSavedStatement() != nil:
-		if sss, ok := objCtx.SessionOrSavedStatement().(*dmlex.SessionOrSavedStatementContext); ok {
-			return extractSessionOrSavedStatement(sss)
-		}
-	case objCtx.Hook_decl() != nil:
-		if hd, ok := objCtx.Hook_decl().(*dmlex.Hook_declContext); ok {
-			return extractHookDecl(hd)
-		}
-	}
-	return nil
-}
-
-func extractObjectDecl(
-	ctx *dmlex.Object_declContext,
+func extractDocObject(
+	src *dmlast.Source,
+	node *dmlast.ObjectDecl,
 ) []protocol.DocumentSymbol {
-	name, nameRange := extractObjident(ctx.Objident())
-	if name == "" || name == "_" {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-
-	detail := "object"
-	switch {
-	case ctx.REGISTER() != nil:
-		detail = "register"
-	case ctx.FIELD() != nil:
-		detail = "field"
-	case ctx.Object_type() != nil:
-		detail = strings.ToLower(ctx.Object_type().GetText())
-	}
-
-	var children []protocol.DocumentSymbol
-	if ctx.ObjectBody() != nil {
-		if ob, ok := ctx.ObjectBody().(*dmlex.ObjectBodyContext); ok {
-			children = extractObjectStatements(ob.AllObjectStatement())
-		}
-	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
-		Detail:         new(detail),
+		Name:           node.Name.Name,
+		Detail:         new(node.Kind.String()),
 		Kind:           protocol.SymbolKindClass,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
-		Children:       children,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
+		Children:       extractDocDecls(src, node.Body),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractObjectStatements(
-	stmts []dmlex.IObjectStatementContext,
+func extractDocParam(
+	src *dmlast.Source,
+	node *dmlast.ParamDecl,
 ) []protocol.DocumentSymbol {
-	symbols := make([]protocol.DocumentSymbol, 0, len(stmts))
-	for _, stmt := range stmts {
-		symbols = append(symbols, extractObjectStatement(stmt)...)
-	}
-	return symbols
-}
-
-func extractObjectStatement(
-	stmt dmlex.IObjectStatementContext,
-) []protocol.DocumentSymbol {
-	if stmt == nil {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-	osCtx, ok := stmt.(*dmlex.ObjectStatementContext)
-	if !ok {
-		return nil
-	}
-
-	switch {
-	case osCtx.Object() != nil:
-		return extractObject(osCtx.Object())
-	case osCtx.Param() != nil:
-		if p, ok := osCtx.Param().(*dmlex.ParamContext); ok {
-			return extractParam(p)
-		}
-	case osCtx.MethodUnified() != nil:
-		return extractMethodUnified(osCtx.MethodUnified())
-	case osCtx.IneachStatement() != nil:
-		if ie, ok := osCtx.IneachStatement().(*dmlex.IneachStatementContext); ok {
-			return extractIneachStatement(ie)
-		}
-	case osCtx.ObjectIf() != nil:
-		if oif, ok := osCtx.ObjectIf().(*dmlex.ObjectIfContext); ok {
-			return extractObjectIf(oif)
-		}
-	}
-	return nil
-}
-
-func extractParam(ctx *dmlex.ParamContext) []protocol.DocumentSymbol {
-	name, nameRange := extractObjident(ctx.Objident())
-	if name == "" || name == "_" {
-		return nil
-	}
-
 	var children []protocol.DocumentSymbol
-	if ctx.Ctypedecl() != nil {
-		if ct, ok := ctx.Ctypedecl().(*dmlex.CtypedeclContext); ok &&
-			ct.Basetype() != nil {
-			children = extractCompositeMembers(ct.Basetype())
-		}
+	if dmlast.IsCompositeType(node.Type) {
+		children = extractDocCompositeMembers(src, node.Type)
 	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           node.Name.Name,
 		Detail:         new("param"),
 		Kind:           protocol.SymbolKindProperty,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
 		Children:       children,
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractMethodUnified(
-	m dmlex.IMethodUnifiedContext,
+func extractDocMethod(
+	src *dmlast.Source,
+	node *dmlast.MethodDecl,
 ) []protocol.DocumentSymbol {
-	if m == nil {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-	name := ""
-	var nameRange protocol.Range
-	switch ctx := m.(type) {
-	case *dmlex.MethodUnifiedDeclarationContext:
-		if ctx.Objident() != nil {
-			name, nameRange = extractObjident(ctx.Objident())
-		}
-	case *dmlex.MethodUnifiedDefinitionContext:
-		if ctx.Objident() != nil {
-			name, nameRange = extractObjident(ctx.Objident())
-		}
-	}
-	if name == "" || name == "_" {
-		return nil
-	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           node.Name.Name,
 		Detail:         new("method"),
 		Kind:           protocol.SymbolKindMethod,
-		Range:          ruleRange(m),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractConstantStatement(
-	ctx *dmlex.ConstantStatementContext,
+func extractDocConstant(
+	src *dmlast.Source,
+	node *dmlast.ConstantDecl,
 ) []protocol.DocumentSymbol {
-	name, nameRange := extractIdent(ctx.Ident())
-	if name == "" || name == "_" {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           node.Name.Name,
 		Detail:         new("constant"),
 		Kind:           protocol.SymbolKindConstant,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractLogGroupStatement(
-	ctx *dmlex.LogGroupStatementContext,
+func extractDocLogGroup(
+	src *dmlast.Source,
+	node *dmlast.LogGroupDecl,
 ) []protocol.DocumentSymbol {
-	name, nameRange := extractIdent(ctx.Ident())
-	if name == "" || name == "_" {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           node.Name.Name,
 		Detail:         new("loggroup"),
 		Kind:           protocol.SymbolKindEnumMember,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractHookDecl(ctx *dmlex.Hook_declContext) []protocol.DocumentSymbol {
-	name, nameRange := extractIdent(ctx.Ident())
-	if name == "" || name == "_" {
+func extractDocHook(
+	src *dmlast.Source,
+	node *dmlast.HookDecl,
+) []protocol.DocumentSymbol {
+	if node == nil || node.Name == nil || node.Name.IsPlaceholder() ||
+		node.Name.Name == "" {
 		return nil
 	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           node.Name.Name,
 		Detail:         new("hook"),
 		Kind:           protocol.SymbolKindEvent,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, node.Name.NodeSpan),
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractSessionOrSavedStatement(
-	ctx *dmlex.SessionOrSavedStatementContext,
+func extractDocVarDecl(
+	src *dmlast.Source,
+	node *dmlast.VarDecl,
 ) []protocol.DocumentSymbol {
-	if ctx.SessionOrSavedDecl() == nil {
+	if node == nil {
 		return nil
 	}
-	decl, ok := ctx.SessionOrSavedDecl().(*dmlex.SessionOrSavedDeclContext)
-	if !ok || decl.CvarDecl() == nil {
-		return nil
-	}
-
 	detail := "session"
-	if decl.Global_decl_kind() != nil &&
-		decl.Global_decl_kind().SAVED() != nil {
+	if node.Storage == dmlast.StorageSaved {
 		detail = "saved"
 	}
-
-	return extractCvarDecl(decl.CvarDecl(), detail, ruleRange(ctx))
-}
-
-func extractCvarDecl(
-	cvar dmlex.ICvarDeclContext,
-	detail string,
-	stmtRange protocol.Range,
-) []protocol.DocumentSymbol {
-	if cvar == nil {
-		return nil
-	}
-
-	var cdecls []dmlex.ICdeclContext
-	if cvar.Cdecl() != nil {
-		cdecls = append(cdecls, cvar.Cdecl())
-	}
-	if cvar.Cdecl_list() != nil {
-		cdecls = append(cdecls, cvar.Cdecl_list().AllCdecl()...)
-	}
-
+	stmtRange := toProtoRange(src, node.NodeSpan)
 	var symbols []protocol.DocumentSymbol
-	for _, cd := range cdecls {
-		if cd == nil {
+	for _, fv := range node.Vars {
+		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() ||
+			fv.Name.Name == "" {
 			continue
 		}
-		name, nameRange := findCdeclIdent(cd)
-		if name == "" || name == "_" {
-			continue
-		}
-
 		kind := protocol.SymbolKindVariable
 		var children []protocol.DocumentSymbol
-		if isDirectFuncCdecl(cd.Cdecl_qualifier_ident_array_func()) {
+		if fv.IsFunc {
 			kind = protocol.SymbolKindFunction
-		} else if isStructLikeBasetype(cd.Basetype()) {
+		} else if dmlast.IsCompositeType(fv.Type) {
 			kind = protocol.SymbolKindStruct
-			children = extractCompositeMembers(cd.Basetype())
+			children = extractDocCompositeMembers(src, fv.Type)
 		}
-
 		sym := protocol.DocumentSymbol{
-			Name:           name,
+			Name:           fv.Name.Name,
 			Detail:         new(detail),
 			Kind:           kind,
 			Range:          stmtRange,
-			SelectionRange: nameRange,
+			SelectionRange: toProtoRange(src, fv.Name.NodeSpan),
 			Children:       children,
 		}
 		sanitizeDocumentSymbol(&sym)
@@ -552,391 +374,123 @@ func extractCvarDecl(
 	return symbols
 }
 
-func extractTypedefStatement(
-	ctx *dmlex.TypedefStatementContext,
+func extractDocTypedef(
+	src *dmlast.Source,
+	node *dmlast.TypedefDecl,
 ) []protocol.DocumentSymbol {
-	if ctx.Cdecl() == nil {
+	if node == nil {
 		return nil
 	}
-	cd := ctx.Cdecl()
-	name, nameRange := findCdeclIdent(cd)
-	if name == "" || name == "_" {
+	fv := node.Var
+	if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() ||
+		fv.Name.Name == "" {
 		return nil
 	}
-
 	kind := protocol.SymbolKindTypeParameter
 	var children []protocol.DocumentSymbol
-	if isStructLikeBasetype(cd.Basetype()) {
+	if dmlast.IsCompositeType(fv.Type) {
 		kind = protocol.SymbolKindStruct
-		children = extractCompositeMembers(cd.Basetype())
+		children = extractDocCompositeMembers(src, fv.Type)
 	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           fv.Name.Name,
 		Detail:         new("typedef"),
 		Kind:           kind,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, fv.Name.NodeSpan),
 		Children:       children,
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractExternStatement(
-	ctx *dmlex.ExternStatementContext,
+func extractDocExtern(
+	src *dmlast.Source,
+	node *dmlast.ExternDecl,
 ) []protocol.DocumentSymbol {
-	if ctx.Cdecl() == nil {
+	if node == nil {
 		return nil
 	}
-	cd := ctx.Cdecl()
-	name, nameRange := findCdeclIdent(cd)
-	if name == "" || name == "_" {
+	fv := node.Var
+	if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() ||
+		fv.Name.Name == "" {
 		return nil
 	}
-
-	isTypedef := ctx.TYPEDEF() != nil
 	detail := "extern"
-	if isTypedef {
-		detail = "extern typedef"
-	}
-
 	kind := protocol.SymbolKindVariable
 	var children []protocol.DocumentSymbol
-	if isTypedef {
+	if node.IsTypedef {
+		detail = "extern typedef"
 		kind = protocol.SymbolKindTypeParameter
-		if isStructLikeBasetype(cd.Basetype()) {
+		if dmlast.IsCompositeType(fv.Type) {
 			kind = protocol.SymbolKindStruct
-			children = extractCompositeMembers(cd.Basetype())
+			children = extractDocCompositeMembers(src, fv.Type)
 		}
-	} else if isDirectFuncCdecl(cd.Cdecl_qualifier_ident_array_func()) {
+	} else if fv.IsFunc {
 		kind = protocol.SymbolKindFunction
-	} else if isStructLikeBasetype(cd.Basetype()) {
+	} else if dmlast.IsCompositeType(fv.Type) {
 		kind = protocol.SymbolKindStruct
-		children = extractCompositeMembers(cd.Basetype())
+		children = extractDocCompositeMembers(src, fv.Type)
 	}
-
 	sym := protocol.DocumentSymbol{
-		Name:           name,
+		Name:           fv.Name.Name,
 		Detail:         new(detail),
 		Kind:           kind,
-		Range:          ruleRange(ctx),
-		SelectionRange: nameRange,
+		Range:          toProtoRange(src, node.NodeSpan),
+		SelectionRange: toProtoRange(src, fv.Name.NodeSpan),
 		Children:       children,
 	}
 	sanitizeDocumentSymbol(&sym)
 	return []protocol.DocumentSymbol{sym}
 }
 
-func extractToplevelIf(ctx *dmlex.ToplevelIfContext) []protocol.DocumentSymbol {
-	var symbols []protocol.DocumentSymbol
-	if ctx.ToplevelIfStatement() != nil {
-		symbols = append(
-			symbols,
-			extractToplevelIfStatement(ctx.ToplevelIfStatement())...)
-	}
-	if ctx.ToplevelElseStatement() != nil {
-		symbols = append(
-			symbols,
-			extractToplevelElseStatement(ctx.ToplevelElseStatement())...)
-	}
-	return symbols
-}
-
-func extractToplevelIfStatement(
-	stmt dmlex.IToplevelIfStatementContext,
+func extractDocIfDecl(
+	src *dmlast.Source,
+	node *dmlast.IfDecl,
 ) []protocol.DocumentSymbol {
-	if stmt == nil {
-		return nil
-	}
-	tis, ok := stmt.(*dmlex.ToplevelIfStatementContext)
-	if !ok || tis.DeviceStatements() == nil {
-		return nil
-	}
-	ds, ok := tis.DeviceStatements().(*dmlex.DeviceStatementsContext)
-	if !ok {
-		return nil
-	}
-	return extractDeviceStatements(ds.AllDeviceStatement())
-}
-
-func extractToplevelElseStatement(
-	stmt dmlex.IToplevelElseStatementContext,
-) []protocol.DocumentSymbol {
-	if stmt == nil {
-		return nil
-	}
-	tes, ok := stmt.(*dmlex.ToplevelElseStatementContext)
-	if !ok {
-		return nil
-	}
-	if tes.DeviceStatements() != nil {
-		ds, ok := tes.DeviceStatements().(*dmlex.DeviceStatementsContext)
-		if ok {
-			return extractDeviceStatements(ds.AllDeviceStatement())
-		}
-	} else if tes.ToplevelIf() != nil {
-		tif, ok := tes.ToplevelIf().(*dmlex.ToplevelIfContext)
-		if ok {
-			return extractToplevelIf(tif)
-		}
-	}
-	return nil
-}
-
-func extractObjectIf(ctx *dmlex.ObjectIfContext) []protocol.DocumentSymbol {
-	var symbols []protocol.DocumentSymbol
-	if ctx.ObjectIfStatement() != nil {
-		symbols = append(
-			symbols,
-			extractObjectIfStatement(ctx.ObjectIfStatement())...)
-	}
-	if ctx.ObjectElseStatement() != nil {
-		symbols = append(
-			symbols,
-			extractObjectElseStatement(ctx.ObjectElseStatement())...)
-	}
-	return symbols
-}
-
-func extractObjectIfStatement(
-	stmt dmlex.IObjectIfStatementContext,
-) []protocol.DocumentSymbol {
-	if stmt == nil {
-		return nil
-	}
-	ois, ok := stmt.(*dmlex.ObjectIfStatementContext)
-	if !ok {
-		return nil
-	}
-	return extractObjectStatements(ois.AllObjectStatement())
-}
-
-func extractObjectElseStatement(
-	stmt dmlex.IObjectElseStatementContext,
-) []protocol.DocumentSymbol {
-	if stmt == nil {
-		return nil
-	}
-	oes, ok := stmt.(*dmlex.ObjectElseStatementContext)
-	if !ok {
-		return nil
-	}
-	symbols := extractObjectStatements(oes.AllObjectStatement())
-	if oif, ok := oes.ObjectIf().(*dmlex.ObjectIfContext); ok {
-		symbols = append(symbols, extractObjectIf(oif)...)
-	}
-	return symbols
-}
-
-func extractCompositeMembers(
-	base dmlex.IBasetypeContext,
-) []protocol.DocumentSymbol {
-	if base == nil {
-		return nil
-	}
-
-	switch {
-	case base.Struct_() != nil:
-		st, ok := base.Struct_().(*dmlex.StructContext)
-		if ok {
-			return extractStructDecls(st.AllStructDecls())
-		}
-	case base.Union() != nil:
-		un, ok := base.Union().(*dmlex.UnionContext)
-		if ok {
-			return extractStructDecls(un.AllStructDecls())
-		}
-	case base.Layout() != nil:
-		lay, ok := base.Layout().(*dmlex.LayoutContext)
-		if ok {
-			return extractLayoutDecls(lay.AllLayoutDecls())
-		}
-	case base.Bitfields() != nil:
-		bf, ok := base.Bitfields().(*dmlex.BitfieldsContext)
-		if ok {
-			return extractBitfieldsDecls(bf.AllBitfields_decls())
-		}
-	}
-	return nil
-}
-
-func extractStructDecls(
-	decls []dmlex.IStructDeclsContext,
-) []protocol.DocumentSymbol {
-	var symbols []protocol.DocumentSymbol
-	for _, d := range decls {
-		sd, ok := d.(*dmlex.StructDeclsContext)
-		if !ok || sd.Cdecl() == nil {
-			continue
-		}
-		symbols = append(
-			symbols,
-			extractMemberField(sd.Cdecl(), ruleRange(sd))...)
-	}
-	return symbols
-}
-
-func extractLayoutDecls(
-	decls []dmlex.ILayoutDeclsContext,
-) []protocol.DocumentSymbol {
-	var symbols []protocol.DocumentSymbol
-	for _, d := range decls {
-		ld, ok := d.(*dmlex.LayoutDeclsContext)
-		if !ok || ld.Cdecl() == nil {
-			continue
-		}
-		symbols = append(
-			symbols,
-			extractMemberField(ld.Cdecl(), ruleRange(ld))...)
-	}
-	return symbols
-}
-
-func extractBitfieldsDecls(
-	decls []dmlex.IBitfields_declsContext,
-) []protocol.DocumentSymbol {
-	var symbols []protocol.DocumentSymbol
-	for _, d := range decls {
-		bd, ok := d.(*dmlex.Bitfields_declsContext)
-		if !ok || bd.Cdecl() == nil {
-			continue
-		}
-		symbols = append(
-			symbols,
-			extractMemberField(bd.Cdecl(), ruleRange(bd))...)
-	}
-	return symbols
-}
-
-func extractArrayBrackets(node dmlex.ICdecl_ident_array_funcContext) string {
 	if node == nil {
-		return ""
-	}
-	if arr, ok := node.(*dmlex.CdeclArrayContext); ok {
-		inner := extractArrayBrackets(arr.Cdecl_ident_array_func())
-		exprText := ""
-		if arr.Expression() != nil {
-			exprText = arr.Expression().GetText()
-		}
-		return inner + "[" + exprText + "]"
-	}
-	return ""
-}
-
-func formatCdeclType(cd dmlex.ICdeclContext) string {
-	if cd == nil || cd.Basetype() == nil {
-		return ""
-	}
-	var b strings.Builder
-	if cd.CONST() != nil {
-		b.WriteString("const ")
-	}
-
-	base := cd.Basetype()
-	if su := base.Signed_or_unsigned_typeident(); su != nil {
-		sign := ""
-		if su.UNSIGNED() != nil {
-			sign = "unsigned"
-		} else if su.SIGNED() != nil {
-			sign = "signed"
-		}
-
-		identInType := false
-		if (su.SIGNED() != nil || su.UNSIGNED() != nil) &&
-			su.Typeident() != nil && su.Typeident().Ident() != nil &&
-			findIdentTokenInTree(cd.Cdecl_qualifier_ident_array_func()) == nil {
-			identInType = true
-		}
-
-		if identInType {
-			b.WriteString(sign)
-		} else {
-			if sign != "" {
-				b.WriteString(sign)
-				if su.Typeident() != nil {
-					b.WriteString(" ")
-				}
-			}
-			if su.Typeident() != nil {
-				b.WriteString(su.Typeident().GetText())
-			}
-		}
-	} else {
-		b.WriteString(base.GetText())
-	}
-
-	q := cd.Cdecl_qualifier_ident_array_func()
-	if q != nil {
-		for _, tq := range q.AllTypeQualifier() {
-			if tq.CONST() != nil {
-				b.WriteString("const")
-			} else if tq.MUL() != nil {
-				b.WriteString("*")
-			} else if tq.VECT() != nil {
-				b.WriteString("vect ")
-			}
-		}
-		b.WriteString(extractArrayBrackets(q.Cdecl_ident_array_func()))
-	}
-
-	return strings.TrimSpace(b.String())
-}
-
-func formatFieldType(cd dmlex.ICdeclContext) string {
-	if cd == nil || cd.Basetype() == nil {
-		return ""
-	}
-	b := cd.Basetype()
-	switch {
-	case b.Struct_() != nil:
-		st, ok := b.Struct_().(*dmlex.StructContext)
-		if ok && st.Ident() != nil {
-			return "struct " + st.Ident().GetText()
-		}
-		return "struct"
-	case b.Union() != nil:
-		un, ok := b.Union().(*dmlex.UnionContext)
-		if ok && un.Ident() != nil {
-			return "union " + un.Ident().GetText()
-		}
-		return "union"
-	case b.Layout() != nil:
-		return "layout"
-	case b.Bitfields() != nil:
-		return "bitfields"
-	case b.Typeof() != nil:
-		return "typeof"
-	default:
-		return formatCdeclType(cd)
-	}
-}
-
-func extractMemberField(
-	cd dmlex.ICdeclContext,
-	fieldRange protocol.Range,
-) []protocol.DocumentSymbol {
-	name, nameRange := findCdeclIdent(cd)
-	if name == "" || name == "_" {
 		return nil
 	}
-
-	detail := formatFieldType(cd)
-	kind := protocol.SymbolKindField
-	var children []protocol.DocumentSymbol
-	if isStructLikeBasetype(cd.Basetype()) {
-		kind = protocol.SymbolKindStruct
-		children = extractCompositeMembers(cd.Basetype())
+	var symbols []protocol.DocumentSymbol
+	symbols = append(symbols, extractDocDecls(src, node.Body)...)
+	if node.ElseIf != nil {
+		symbols = append(symbols, extractDocIfDecl(src, node.ElseIf)...)
 	}
+	symbols = append(symbols, extractDocDecls(src, node.Else)...)
+	return symbols
+}
 
-	sym := protocol.DocumentSymbol{
-		Name:           name,
-		Detail:         new(detail),
-		Kind:           kind,
-		Range:          fieldRange,
-		SelectionRange: nameRange,
-		Children:       children,
+func extractDocCompositeMembers(
+	src *dmlast.Source,
+	t dmlast.TypeExpr,
+) []protocol.DocumentSymbol {
+	fields := dmlast.CompositeMembers(t)
+	if len(fields) == 0 {
+		return nil
 	}
-	sanitizeDocumentSymbol(&sym)
-	return []protocol.DocumentSymbol{sym}
+	symbols := make([]protocol.DocumentSymbol, 0, len(fields))
+	for _, fv := range fields {
+		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() ||
+			fv.Name.Name == "" {
+			continue
+		}
+		detail := dmlast.FormatFieldType(fv.Type)
+		kind := protocol.SymbolKindField
+		var children []protocol.DocumentSymbol
+		if dmlast.IsCompositeType(fv.Type) {
+			kind = protocol.SymbolKindStruct
+			children = extractDocCompositeMembers(src, fv.Type)
+		}
+		sym := protocol.DocumentSymbol{
+			Name:           fv.Name.Name,
+			Detail:         new(detail),
+			Kind:           kind,
+			Range:          toProtoRange(src, fv.NodeSpan),
+			SelectionRange: toProtoRange(src, fv.Name.NodeSpan),
+			Children:       children,
+		}
+		sanitizeDocumentSymbol(&sym)
+		symbols = append(symbols, sym)
+	}
+	return symbols
 }

@@ -25,17 +25,6 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
-const copyTextIntoTokenOnParse = true
-
-func init() {
-	// NOTE: Enable "writing" all token content inside AST during parsing.
-	//       It is expected that ANTLR runtime will call HashedBuffer.GetText()
-	//       and save a pointer to string from the buffer instead of copying it.
-	antlr.CommonTokenFactoryDEFAULT = antlr.NewCommonTokenFactory(
-		copyTextIntoTokenOnParse,
-	)
-}
-
 // InputJob represents a file read into memory and ready for parsing and formatting.
 type InputJob struct {
 	Path      string
@@ -297,6 +286,8 @@ func processFormattingJob(
 		}
 	}
 
+	// TODO(dmlast): Migrate extractDmlFileMeta metadata extraction onto
+	// pkg/dmlast once dmlfmt pipeline shares the dmlast parse representation.
 	hasDevice, devLine, devCol, imports := extractDmlFileMeta(tree)
 
 	return OutputJob{

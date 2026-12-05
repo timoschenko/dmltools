@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/timoschenko/dmltools/pkg/dmlex"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 	"go.lsp.dev/protocol"
 	"go.lsp.dev/uri"
 )
@@ -177,7 +177,7 @@ func resolveImportPath(
 	}
 
 	lookupCache := fsCache.LookupCache()
-	resolved, ok := dmlex.ResolveImportPath(
+	resolved, ok := dmlast.ResolveImportPath(
 		currentPath,
 		importRelPath,
 		searchDirs,

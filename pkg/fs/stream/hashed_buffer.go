@@ -237,3 +237,19 @@ func (hb *HashedBuffer) GetTextFromInterval(i antlr.Interval) string {
 func (hb *HashedBuffer) GetRawString() string {
 	return hb.data
 }
+
+// Clone returns a new HashedBuffer sharing the underlying immutable string
+// content and precomputed hash, with its stream cursor reset to byte offset 0.
+func (hb *HashedBuffer) Clone() *HashedBuffer {
+	if hb == nil {
+		return nil
+	}
+	return &HashedBuffer{
+		hash:     hb.hash,
+		filename: hb.filename,
+		index:    0,
+		size:     hb.size,
+		data:     hb.data,
+		capacity: hb.capacity,
+	}
+}

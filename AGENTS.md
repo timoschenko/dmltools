@@ -10,7 +10,7 @@
 - **Do NOT run `go test ./...` from the repo root**: It scans `./venv` and standalone sub-modules under `./tools/`. Always pass `./test/... ./cmd/... ./pkg/...`.
 - **Single test / package iteration**:
   - `go test -v ./test/printer -run TestAssertStatement`
-  - Most unit and integration suites live under `./test/{dmlex,printer,lsp,fs}`, not alongside `./pkg/`.
+  - Most unit and integration suites live under `./test/{dmlast,dmlex,printer,lsp,fs}`, not alongside `./pkg/`.
 - **Standalone tool modules**: `tools/baker` and `tools/licensecheck` have their own `go.mod` files. Test them via `make test-tools`.
 - **`make` & ANTLR gotcha (`SKIP_ANTLR=1`)**:
   - Makefile build/test targets (`make test`, `make release`, `make debug`) depend on `build-gocache`, which triggers `make generate` (requiring Java 11+, `curl`, and `stringer`) whenever `build/env/*.flag` files are missing or older than `grammar/dml/dml.g4`.
@@ -39,7 +39,8 @@
   - `cmd/dmlsp`: LSP 3.17 server over stdio (`build/bin/dmlsp`).
   - `cmd/dml-web-format`: WebAssembly formatter playground (`make build-wasm` -> `cmd/dml-web-format/main.wasm`).
 - **Core Packages (`pkg/`)**:
-  - `pkg/dmlex`: ANTLR4 lexer/parser wrapper, AST rule contexts, `TokenType` enum, import resolution helpers (`imports.go`), and DML version detection (`version.go`).
+  - `pkg/dmlast`: Grammar-independent stable DML AST, token stream, UTF-8/UTF-16 `Source` index, `Inspector`/`Cursor` traversal, doc-comment attachment, diagnostics, and parser entrypoints (`ParseFile`, `ParseBytes`, `ParseString`, `ParseBuffer`) wrapping `pkg/dmlex` and `antlr4`. Preferred AST API for downstream tools (`pkg/lsp`, `cmd/dmltag`).
+  - `pkg/dmlex`: ANTLR4 lexer/parser wrapper, AST rule contexts, `TokenType` enum, import resolution helpers (`imports.go`), and DML version detection (`version.go`). Used directly by `pkg/dmlast`, `pkg/printer`, `cmd/dmlast`, `cmd/dmlfmt`, and `cmd/dml-web-format`.
   - `pkg/printer`: AST traversal (`dml_*.go`), scoped `PrintContext` hierarchy, and Unified Formatting Flags (`pkg/printer/format`, 32-bit `FormatFlag`), backed by default token maps (`pkg/printer/dml_defaults`) and the line-wrapping engine (`pkg/printer/layout`).
   - `pkg/lsp`: LSP server (`Server`), in-memory overlay/AST/symbol cache (`FsCache`), syntax diagnostics, and go-to-definition (`definition.go`, `symbols.go`).
     - **UTF-16 vs. byte offset gotcha**: LSP `protocol.Position.Character` is in UTF-16 code units, whereas ANTLR and Go strings use UTF-8 byte/rune offsets. Always convert positions via `LineAndByteCol` / `utf16ColToByteCol` (`pkg/lsp/cache.go`).

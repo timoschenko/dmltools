@@ -15,11 +15,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/antlr4-go/antlr/v4"
-	"github.com/timoschenko/dmltools/pkg/dmlex"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 	"github.com/timoschenko/dmltools/pkg/fs"
 	"github.com/timoschenko/dmltools/pkg/fs/lookup"
-	"github.com/timoschenko/dmltools/pkg/fs/stream"
 )
 
 var (
@@ -27,10 +25,6 @@ var (
 	GitCommit = "none"
 	BuildDate = "unknown"
 )
-
-func init() {
-	antlr.CommonTokenFactoryDEFAULT = antlr.NewCommonTokenFactory(true)
-}
 
 func printVersion(w io.Writer) {
 	ver := Version
@@ -167,57 +161,55 @@ func collectSources(
 }
 
 type fileResult struct {
-	path   string
-	tags   []Tag
-	hasErr bool
+	path     string
+	tags     []Tag
+	warnings []string
+	hasErr   bool
 }
 
 func parseAndExtractTags(
 	path string,
 	cfg *CLIConfig,
-	stderr io.Writer,
 ) fileResult {
 	data, err := os.ReadFile(
 		filepath.Clean(path),
 	) //nolint:gosec // user-specified path
 	if err != nil {
+		var warnings []string
 		if !cfg.Quiet {
-			_, _ = fmt.Fprintf(stderr, "dmltag: reading %s: %v\n", path, err)
+			warnings = append(
+				warnings,
+				fmt.Sprintf("dmltag: reading %s: %v\n", path, err),
+			)
 		}
-		return fileResult{path: path, hasErr: true}
+		return fileResult{path: path, warnings: warnings, hasErr: true}
 	}
 
-	buf := stream.NewHashedBufferFromString(path, string(data))
-	errorCounter := dmlex.NewErrorListener(path, 0)
-	file := dmlex.ParseStream(buf, errorCounter)
-	tree := file.Parser.Dml()
+	file := dmlast.ParseBytes(path, data, dmlast.ParseDeclsOnly)
 
 	hasErr := false
+	var warnings []string
 
-	if unimpl := errorCounter.UnimplementedVersion(); unimpl != "" {
+	if unimpl := file.UnsupportedVersion(); unimpl != "" {
 		hasErr = true
 		if !cfg.Quiet {
-			_, _ = fmt.Fprintf(
-				stderr,
+			warnings = append(warnings, fmt.Sprintf(
 				"dmltag: warning: skipping unsupported DML %s file: %s\n",
 				unimpl,
 				path,
-			)
+			))
 		}
-		return fileResult{path: path, hasErr: hasErr}
-	} else if len(errorCounter.Errors) > 0 || file.Parser.HasError() {
+		return fileResult{path: path, warnings: warnings, hasErr: hasErr}
+	} else if len(file.Diagnostics) > 0 || file.HasSyntaxErrors {
 		hasErr = true
 		if !cfg.Quiet && cfg.Verbose {
-			_, _ = fmt.Fprintf(
-				stderr,
+			warnings = append(warnings, fmt.Sprintf(
 				"dmltag: warning: %s has %d syntax error(s)\n",
 				path,
-				len(errorCounter.Errors),
-			)
+				len(file.Diagnostics),
+			))
 		}
 	}
-
-	sourceLines := strings.Split(buf.GetRawString(), "\n")
 
 	displayPath := path
 	if cfg.TagRelative && cfg.OutputFile != "-" {
@@ -229,18 +221,18 @@ func parseAndExtractTags(
 	displayPath = filepath.ToSlash(displayPath)
 
 	tags := ExtractFileTags(
-		tree,
+		file,
 		displayPath,
-		sourceLines,
 		ExtractOptions{
 			EmitQualified: cfg.Qualified,
 		},
 	)
 
 	return fileResult{
-		path:   path,
-		tags:   tags,
-		hasErr: hasErr,
+		path:     path,
+		tags:     tags,
+		warnings: warnings,
+		hasErr:   hasErr,
 	}
 }
 
@@ -391,7 +383,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			for task := range tasks {
 				results <- indexedResult{
 					index: task.index,
-					res:   parseAndExtractTags(task.path, cfg, stderr),
+					res:   parseAndExtractTags(task.path, cfg),
 				}
 			}
 		}()
@@ -409,6 +401,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	hadStrictError := false
 
 	for _, res := range fileResults {
+		for _, w := range res.warnings {
+			_, _ = fmt.Fprint(stderr, w)
+		}
 		if res.hasErr && cfg.Strict {
 			hadStrictError = true
 		}

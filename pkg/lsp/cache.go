@@ -13,8 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/antlr4-go/antlr/v4"
-	"github.com/timoschenko/dmltools/pkg/dmlex"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 	"github.com/timoschenko/dmltools/pkg/fs/lookup"
 	"github.com/timoschenko/dmltools/pkg/fs/stream"
 	"go.lsp.dev/protocol"
@@ -60,30 +59,6 @@ func utf16RuneLen(r rune) int {
 		return 2
 	}
 	return 1
-}
-
-func utf16Len(s string) uint32 {
-	var n uint32
-	for _, r := range s {
-		n += uint32(utf16RuneLen(r)) //nolint:gosec
-	}
-	return n
-}
-
-func runeColToUTF16Col(lineText string, runeCol int) uint32 {
-	if runeCol <= 0 {
-		return 0
-	}
-	var utf16Count uint32
-	runesSeen := 0
-	for _, r := range lineText {
-		if runesSeen >= runeCol || r == '\n' || r == '\r' {
-			break
-		}
-		utf16Count += uint32(utf16RuneLen(r)) //nolint:gosec
-		runesSeen++
-	}
-	return utf16Count
 }
 
 func utf16ColToByteCol(lineText string, utf16Col uint32) int {
@@ -138,8 +113,7 @@ type FileEntry struct {
 	Version       int32
 	Content       string
 	Buffer        *stream.HashedBuffer
-	AST           antlr.ParseTree
-	Tokens        *antlr.CommonTokenStream
+	AST           *dmlast.File
 	Symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
@@ -273,7 +247,6 @@ func (e *FileEntry) SetContent(newContent string) {
 	e.lineOffsets = computeLineOffsets(e.Content)
 	e.modTime = time.Now()
 	e.AST = nil
-	e.Tokens = nil
 	e.Symbols = nil
 	e.semanticSpans = nil
 	e.docSymbols = nil
@@ -282,8 +255,7 @@ func (e *FileEntry) SetContent(newContent string) {
 type diskCacheEntry struct {
 	hash          stream.Hash
 	buf           *stream.HashedBuffer
-	ast           antlr.ParseTree
-	tokens        *antlr.CommonTokenStream
+	ast           *dmlast.File
 	symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
@@ -583,7 +555,7 @@ func (c *FsCache) Geteuid() int {
 
 // SetAST stores the parsed AST for an open document buffer and clears stale
 // symbols.
-func (c *FsCache) SetAST(pathOrURI string, tree antlr.ParseTree) error {
+func (c *FsCache) SetAST(pathOrURI string, tree *dmlast.File) error {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
 		return err
@@ -598,7 +570,6 @@ func (c *FsCache) SetAST(pathOrURI string, tree antlr.ParseTree) error {
 	}
 
 	entry.AST = tree
-	entry.Tokens = nil
 	entry.Symbols = nil
 	entry.semanticSpans = nil
 	entry.docSymbols = nil
@@ -610,7 +581,7 @@ func (c *FsCache) SetAST(pathOrURI string, tree antlr.ParseTree) error {
 func (c *FsCache) SetASTIfMatch(
 	pathOrURI string,
 	expectedHash stream.Hash,
-	tree antlr.ParseTree,
+	tree *dmlast.File,
 ) bool {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
@@ -626,34 +597,6 @@ func (c *FsCache) SetASTIfMatch(
 	}
 
 	entry.AST = tree
-	entry.Tokens = nil
-	entry.Symbols = nil
-	entry.semanticSpans = nil
-	entry.docSymbols = nil
-	return true
-}
-
-func (c *FsCache) setParsedIfMatch(
-	pathOrURI string,
-	expectedHash stream.Hash,
-	tokens *antlr.CommonTokenStream,
-	tree antlr.ParseTree,
-) bool {
-	canonical, err := CanonicalPath(pathOrURI)
-	if err != nil {
-		return false
-	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	entry, ok := c.overlay[canonical]
-	if !ok || entry.Buffer == nil || entry.Buffer.Hash() != expectedHash {
-		return false
-	}
-
-	entry.AST = tree
-	entry.Tokens = tokens
 	entry.Symbols = nil
 	entry.semanticSpans = nil
 	entry.docSymbols = nil
@@ -679,7 +622,7 @@ func (c *FsCache) HasOverlayWithHash(
 }
 
 // GetAST retrieves the cached AST for an open document buffer, if present.
-func (c *FsCache) GetAST(pathOrURI string) (antlr.ParseTree, bool) {
+func (c *FsCache) GetAST(pathOrURI string) (*dmlast.File, bool) {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
 		return nil, false
@@ -701,7 +644,7 @@ func (c *FsCache) GetAST(pathOrURI string) (antlr.ParseTree, bool) {
 // AST/symbols whenever the content hash is unchanged.
 func (c *FsCache) GetOrParse(
 	pathOrURI string,
-) (*stream.HashedBuffer, antlr.ParseTree, *FileSymbols, error) {
+) (*stream.HashedBuffer, *dmlast.File, *FileSymbols, error) {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
 		return nil, nil, nil, err
@@ -714,7 +657,6 @@ func (c *FsCache) GetOrParse(
 		buf := entry.Buffer
 		content := entry.Content
 		tree := entry.AST
-		tokens := entry.Tokens
 		syms := entry.Symbols
 		c.mu.RUnlock()
 
@@ -727,8 +669,7 @@ func (c *FsCache) GetOrParse(
 			return buf, tree, syms, nil
 		}
 		if tree == nil {
-			errListener := dmlex.NewErrorListener(canonical, 0)
-			tokens, tree = parseStreamAndTokens(canonical, content, errListener)
+			tree = dmlast.ParseBuffer(buf.Clone(), dmlast.ParseFull)
 		}
 		if syms == nil {
 			syms = ExtractFileSymbols(docURI, tree)
@@ -741,9 +682,6 @@ func (c *FsCache) GetOrParse(
 			}
 			if cur.Buffer.Hash() == targetHash {
 				cur.AST = tree
-				if tokens != nil {
-					cur.Tokens = tokens
-				}
 				cur.Symbols = syms
 			}
 		}
@@ -760,8 +698,7 @@ func (c *FsCache) GetOrParse(
 	buf := stream.NewHashedBufferFromString(canonical, content)
 	hash := buf.Hash()
 
-	var tree antlr.ParseTree
-	var tokens *antlr.CommonTokenStream
+	var tree *dmlast.File
 	var syms *FileSymbols
 	var spans []semanticSpan
 	var docSyms []protocol.DocumentSymbol
@@ -774,15 +711,13 @@ func (c *FsCache) GetOrParse(
 			return cached.buf, cached.ast, cached.symbols, nil
 		}
 		tree = cached.ast
-		tokens = cached.tokens
 		syms = cached.symbols
 		spans = cached.semanticSpans
 		docSyms = cached.docSymbols
 	}
 
-	if tree == nil || tokens == nil {
-		errListener := dmlex.NewErrorListener(canonical, 0)
-		tokens, tree = parseStreamAndTokens(canonical, content, errListener)
+	if tree == nil {
+		tree = dmlast.ParseBuffer(buf, dmlast.ParseFull)
 		syms = nil
 	}
 	if syms == nil {
@@ -795,7 +730,6 @@ func (c *FsCache) GetOrParse(
 			hash:          hash,
 			buf:           buf,
 			ast:           tree,
-			tokens:        tokens,
 			symbols:       syms,
 			semanticSpans: spans,
 			docSymbols:    docSyms,
@@ -826,7 +760,6 @@ func (c *FsCache) getOrComputeSemanticSpans(
 		buf := entry.Buffer
 		content := entry.Content
 		tree := entry.AST
-		tokens := entry.Tokens
 		syms := entry.Symbols
 		c.mu.RUnlock()
 
@@ -835,15 +768,14 @@ func (c *FsCache) getOrComputeSemanticSpans(
 		}
 		targetHash := buf.Hash()
 
-		if tree == nil || tokens == nil {
-			errListener := dmlex.NewErrorListener(canonical, 0)
-			tokens, tree = parseStreamAndTokens(canonical, content, errListener)
+		if tree == nil {
+			tree = dmlast.ParseBuffer(buf.Clone(), dmlast.ParseFull)
 			syms = nil
 		}
 		if syms == nil {
 			syms = ExtractFileSymbols(docURI, tree)
 		}
-		spans := buildSemanticSpans(tokens, tree, syms)
+		spans := buildSemanticSpans(tree, syms)
 
 		c.mu.Lock()
 		if cur, ok := c.overlay[canonical]; ok {
@@ -852,7 +784,6 @@ func (c *FsCache) getOrComputeSemanticSpans(
 			}
 			if cur.Buffer.Hash() == targetHash {
 				cur.AST = tree
-				cur.Tokens = tokens
 				cur.Symbols = syms
 				cur.semanticSpans = spans
 			}
@@ -870,8 +801,7 @@ func (c *FsCache) getOrComputeSemanticSpans(
 	buf := stream.NewHashedBufferFromString(canonical, content)
 	hash := buf.Hash()
 
-	var tree antlr.ParseTree
-	var tokens *antlr.CommonTokenStream
+	var tree *dmlast.File
 	var syms *FileSymbols
 	var docSyms []protocol.DocumentSymbol
 
@@ -883,20 +813,18 @@ func (c *FsCache) getOrComputeSemanticSpans(
 			return cached.semanticSpans, nil
 		}
 		tree = cached.ast
-		tokens = cached.tokens
 		syms = cached.symbols
 		docSyms = cached.docSymbols
 	}
 
-	if tree == nil || tokens == nil {
-		errListener := dmlex.NewErrorListener(canonical, 0)
-		tokens, tree = parseStreamAndTokens(canonical, content, errListener)
+	if tree == nil {
+		tree = dmlast.ParseBuffer(buf, dmlast.ParseFull)
 		syms = nil
 	}
 	if syms == nil {
 		syms = ExtractFileSymbols(docURI, tree)
 	}
-	spans := buildSemanticSpans(tokens, tree, syms)
+	spans := buildSemanticSpans(tree, syms)
 
 	c.mu.Lock()
 	if _, opened := c.overlay[canonical]; !opened {
@@ -904,7 +832,6 @@ func (c *FsCache) getOrComputeSemanticSpans(
 			hash:          hash,
 			buf:           buf,
 			ast:           tree,
-			tokens:        tokens,
 			symbols:       syms,
 			semanticSpans: spans,
 			docSymbols:    docSyms,
@@ -934,7 +861,6 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 		buf := entry.Buffer
 		content := entry.Content
 		tree := entry.AST
-		tokens := entry.Tokens
 		c.mu.RUnlock()
 
 		if buf == nil {
@@ -943,8 +869,7 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 		targetHash := buf.Hash()
 
 		if tree == nil {
-			errListener := dmlex.NewErrorListener(canonical, 0)
-			tokens, tree = parseStreamAndTokens(canonical, content, errListener)
+			tree = dmlast.ParseBuffer(buf.Clone(), dmlast.ParseFull)
 		}
 		symbols := ExtractDocumentSymbols(tree)
 
@@ -955,9 +880,6 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 			}
 			if cur.Buffer.Hash() == targetHash {
 				cur.AST = tree
-				if tokens != nil {
-					cur.Tokens = tokens
-				}
 				cur.docSymbols = symbols
 			}
 		}
@@ -974,8 +896,7 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 	buf := stream.NewHashedBufferFromString(canonical, content)
 	hash := buf.Hash()
 
-	var tree antlr.ParseTree
-	var tokens *antlr.CommonTokenStream
+	var tree *dmlast.File
 	var syms *FileSymbols
 	var spans []semanticSpan
 
@@ -987,14 +908,12 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 			return cached.docSymbols, nil
 		}
 		tree = cached.ast
-		tokens = cached.tokens
 		syms = cached.symbols
 		spans = cached.semanticSpans
 	}
 
 	if tree == nil {
-		errListener := dmlex.NewErrorListener(canonical, 0)
-		tokens, tree = parseStreamAndTokens(canonical, content, errListener)
+		tree = dmlast.ParseBuffer(buf, dmlast.ParseFull)
 	}
 	symbols := ExtractDocumentSymbols(tree)
 
@@ -1004,7 +923,6 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 			hash:          hash,
 			buf:           buf,
 			ast:           tree,
-			tokens:        tokens,
 			symbols:       syms,
 			semanticSpans: spans,
 			docSymbols:    symbols,
