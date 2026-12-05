@@ -4,105 +4,79 @@
 package lsp
 
 import (
-	"errors"
-
-	"github.com/antlr4-go/antlr/v4"
-	"github.com/timoschenko/dmltools/pkg/dmlex"
-	"github.com/timoschenko/dmltools/pkg/fs/stream"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 	"go.lsp.dev/protocol"
 )
 
-const copyTextIntoTokenOnParse = true
-
-func init() {
-	// NOTE: Enable "writing" all token content inside AST during parsing.
-	// It is expected that ANTLR runtime will call HashedBuffer.GetText()
-	// and save a pointer to string from the buffer instead of copying it.
-	antlr.CommonTokenFactoryDEFAULT = antlr.NewCommonTokenFactory(
-		copyTextIntoTokenOnParse,
-	)
-}
-
 // Diagnose parses DML content and returns syntax errors as LSP diagnostics,
 // along with the parsed AST (which is non-nil unless completely unparseable).
-func Diagnose(content string) ([]protocol.Diagnostic, antlr.ParseTree) {
-	diags, _, tree := diagnoseWithTokens(content)
-	return diags, tree
+func Diagnose(content string) ([]protocol.Diagnostic, *dmlast.File) {
+	return diagnoseFile("memory", content)
 }
 
-func diagnoseWithTokens(
-	content string,
-) ([]protocol.Diagnostic, *antlr.CommonTokenStream, antlr.ParseTree) {
-	errListener := dmlex.NewErrorListener("memory", 0)
-
-	tokens, tree := parseStreamAndTokens("memory", content, errListener)
-
-	if len(errListener.Errors) == 0 {
-		return []protocol.Diagnostic{}, tokens, tree
+func diagnoseFile(name, content string) ([]protocol.Diagnostic, *dmlast.File) {
+	file := dmlast.ParseString(name, content, dmlast.ParseFull)
+	if file == nil || len(file.Diagnostics) == 0 {
+		return []protocol.Diagnostic{}, file
 	}
 
-	lineOffsets := computeLineOffsets(content)
-	diags := make([]protocol.Diagnostic, 0, len(errListener.Errors))
-	for _, e := range errListener.Errors {
-		lineIdx := 0
-		if e.Line() > 0 {
-			lineIdx = e.Line() - 1
-		}
-		line := uint32(lineIdx) //nolint:gosec // lineIdx is non-negative
-
-		lineText := ""
-		if lineIdx < len(lineOffsets) {
-			lineStart := lineOffsets[lineIdx]
-			lineEnd := len(content)
-			if lineIdx+1 < len(lineOffsets) {
-				lineEnd = lineOffsets[lineIdx+1]
+	diags := make([]protocol.Diagnostic, 0, len(file.Diagnostics))
+	for _, d := range file.Diagnostics {
+		rng := file.Source.UTF16Range(d.Span())
+		if d.Symbol() == "" || d.Symbol() == "<EOF>" {
+			length := uint32(1)
+			if d.Length() > 0 {
+				length = uint32(d.Length()) //nolint:gosec // Length > 0
 			}
-			lineText = content[lineStart:lineEnd]
-		}
-		col := runeColToUTF16Col(lineText, max(0, e.Column()-1))
-
-		length := uint32(1)
-		if sym := e.Symbol(); sym != "" && sym != "<EOF>" {
-			if symLen := utf16Len(sym); symLen > 0 {
-				length = symLen
-			}
-		} else if e.Length() > 0 {
-			length = uint32(e.Length()) //nolint:gosec // e.Length() is positive
+			rng = fallbackDiagRange(file.Source, d, length)
+		} else if !d.Span().IsValid() ||
+			(rng.StartLine == rng.EndLine && rng.EndChar <= rng.StartChar) {
+			symLen := max(uint32(1), dmlast.UTF16Len(d.Symbol()))
+			rng = fallbackDiagRange(file.Source, d, symLen)
 		}
 
 		severity := protocol.DiagnosticSeverityError
 		var code protocol.ProgressToken
-		if errors.Is(e, dmlex.EUNIMPL) {
+		if d.IsWarning() {
 			severity = protocol.DiagnosticSeverityWarning
-			code = protocol.String("EUNIMPL")
+			code = protocol.String(d.Code())
 		}
 
 		diags = append(diags, protocol.Diagnostic{
 			Range: protocol.Range{
-				Start: protocol.Position{Line: line, Character: col},
-				End:   protocol.Position{Line: line, Character: col + length},
+				Start: protocol.Position{
+					Line:      rng.StartLine,
+					Character: rng.StartChar,
+				},
+				End: protocol.Position{
+					Line:      rng.EndLine,
+					Character: rng.EndChar,
+				},
 			},
 			Severity: severity,
 			Code:     code,
 			Source:   protocol.NewOptional("dml"),
-			Message:  protocol.String(e.Message()),
+			Message:  protocol.String(d.Message()),
 		})
 	}
 
-	return diags, tokens, tree
+	return diags, file
 }
 
-func parseStreamAndTokens(
-	name string,
-	content string,
-	errListener *dmlex.ErrorListener,
-) (*antlr.CommonTokenStream, antlr.ParseTree) {
-	input := stream.NewHashedBufferFromString(name, content)
-	file := dmlex.ParseStream(input, errListener)
-	tokens, _ := file.Parser.GetTokenStream().(*antlr.CommonTokenStream)
-	tree := file.Parser.Dml()
-	if tokens != nil {
-		tokens.Fill()
+func fallbackDiagRange(
+	src *dmlast.Source,
+	d *dmlast.Diagnostic,
+	length uint32,
+) dmlast.LineColRange {
+	line := uint32(max(0, d.Line()-1)) //nolint:gosec // clamped >= 0
+	col := dmlast.RuneColToUTF16(
+		src.LineText(d.Line()),
+		max(0, d.Column()-1),
+	)
+	return dmlast.LineColRange{
+		StartLine: line,
+		StartChar: col,
+		EndLine:   line,
+		EndChar:   col + length,
 	}
-	return tokens, tree
 }

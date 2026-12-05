@@ -30,6 +30,9 @@ var dmlcValueFlags = map[string]bool{
 }
 
 // ImportRef describes an import statement location and target string.
+//
+// TODO(dmlast): Migrate dmlfmt device/import metadata types onto pkg/dmlast
+// (dmlast.ImportDecl / dmlast.ResolveImportPath).
 type ImportRef = dmlex.ImportRef
 
 func nextDmlcArg(
@@ -106,6 +109,9 @@ func parseDmlcFlags(args []string) ([]string, string) {
 
 // extractDmlFileMeta inspects a parsed DML AST for a device declaration tag
 // and all top-level import statements (including inside #if / #else).
+//
+// TODO(dmlast): Migrate extractDmlFileMeta from dmlex.ExtractDmlFileMeta to
+// pkg/dmlast (File.Device / File.CollectImports).
 func extractDmlFileMeta(
 	tree antlr.ParseTree,
 ) (bool, int, int, []ImportRef) {
@@ -337,6 +343,8 @@ func (r *deviceImportResolver) resolveImportPath(
 	searchDirs := make([]string, 0, len(r.includeDirs)+2)
 	searchDirs = append(searchDirs, r.includeDirs...)
 	searchDirs = append(searchDirs, r.deviceDir, importingDir)
+	// TODO(dmlast): Migrate to dmlast.ResolveImportPath once device.go moves to
+	// pkg/dmlast.
 	return dmlex.ResolveImportPath(
 		importingPath,
 		impName,
@@ -358,6 +366,8 @@ func handleDeviceJobResult(
 	paths *[]string,
 ) bool {
 	isRoot := job.Path == resolver.rootDisplayPath
+	// TODO(dmlast): Consider using dmlast diagnostics/codes when device.go
+	// migrates off dmlex.
 	if isRoot && !job.HasDeviceTag {
 		ui.SyntaxError(dmlex.NewSyntaxErrorInfo(
 			job.Path,

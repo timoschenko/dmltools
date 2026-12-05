@@ -7,6 +7,11 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
+func init() {
+	// Ensure tokens retain zero-copy string slices backed by stream.HashedBuffer.
+	antlr.CommonTokenFactoryDEFAULT = antlr.NewCommonTokenFactory(true)
+}
+
 type File struct {
 	InputStream antlr.CharStream
 	Parser      *dmlParser

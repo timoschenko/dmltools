@@ -700,3 +700,41 @@ func TestNewHashedBufferFromString(t *testing.T) {
 		})
 	}
 }
+
+func TestHashedBuffer_Clone(t *testing.T) {
+	var nilBuf *HashedBuffer
+	if nilBuf.Clone() != nil {
+		t.Fatal("expected nil HashedBuffer.Clone() to return nil")
+	}
+
+	orig := NewHashedBufferFromString("clone.dml", "dml 1.4;\ndevice d;\n")
+	orig.Consume()
+	orig.Consume()
+	if orig.Index() == 0 {
+		t.Fatal("expected orig.Index() > 0 after Consume")
+	}
+
+	cloned := orig.Clone()
+	if cloned == nil {
+		t.Fatal("expected non-nil Clone()")
+	}
+	if cloned.Index() != 0 {
+		t.Fatalf("expected cloned.Index() == 0, got %d", cloned.Index())
+	}
+	if cloned.Hash() != orig.Hash() ||
+		cloned.GetSourceName() != orig.GetSourceName() ||
+		cloned.GetRawString() != orig.GetRawString() ||
+		cloned.Size() != orig.Size() ||
+		cloned.Cap() != orig.Cap() {
+		t.Fatal("cloned buffer metadata/content mismatch")
+	}
+
+	cloned.Consume()
+	if orig.Index() != 2 || cloned.Index() != 1 {
+		t.Fatalf(
+			"expected independent cursors: orig=%d cloned=%d",
+			orig.Index(),
+			cloned.Index(),
+		)
+	}
+}

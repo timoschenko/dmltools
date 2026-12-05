@@ -8,15 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/timoschenko/dmltools/pkg/dmlex"
-	"github.com/timoschenko/dmltools/pkg/fs/stream"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 )
 
-func parseDML(code string) (*dmlex.File, []string) {
-	lines := strings.Split(code, "\n")
-	buf := stream.NewHashedBufferFromString("test.dml", code)
-	file := dmlex.ParseStream(buf)
-	return file, lines
+func parseDML(code string) *dmlast.File {
+	return dmlast.ParseString("test.dml", code, dmlast.ParseDeclsOnly)
 }
 
 func TestKindsAndNames(t *testing.T) {
@@ -270,13 +266,11 @@ param else_param = 20;
 }
 `
 
-	file, lines := parseDML(code)
-	tree := file.Parser.Dml()
+	file := parseDML(code)
 
 	tags := ExtractFileTags(
-		tree,
+		file,
 		"test.dml",
-		lines,
 		ExtractOptions{
 			EmitQualified: false,
 		},
@@ -563,13 +557,11 @@ bank regs {
     }
 }
 `
-	file, lines := parseDML(code)
-	tree := file.Parser.Dml()
+	file := parseDML(code)
 
 	tags := ExtractFileTags(
-		tree,
+		file,
 		"test.dml",
-		lines,
 		ExtractOptions{
 			EmitQualified: true,
 		},
@@ -613,10 +605,9 @@ bank regs {
     }
 }
 `
-	file, lines := parseDML(code)
-	tree := file.Parser.Dml()
+	file := parseDML(code)
 
-	tags := ExtractFileTags(tree, "test.dml", lines, ExtractOptions{})
+	tags := ExtractFileTags(file, "test.dml", ExtractOptions{})
 	names := make(map[string]bool, len(tags))
 	for _, tag := range tags {
 		names[tag.Name] = true
@@ -629,5 +620,59 @@ bank regs {
 				want,
 			)
 		}
+	}
+}
+
+func TestExtractFileTags_SyntaxErrors(t *testing.T) {
+	cases := []struct {
+		name     string
+		code     string
+		wantTags []string
+	}{
+		{
+			name: "malformed_method_no_params",
+			code: "dml 1.4;\ndevice dev;\nparam before = 1;\n" +
+				"method m {}\nparam after = 2;\n",
+			wantTags: []string{"dev", "before"},
+		},
+		{
+			name:     "malformed_method_keyword_name",
+			code:     "dml 1.4;\ndevice dev;\nmethod stringify;\n",
+			wantTags: []string{"dev"},
+		},
+		{
+			name: "malformed_method_in_bank",
+			code: "dml 1.4;\ndevice dev;\nbank b {\n    method bad {}\n" +
+				"    register r;\n}\n",
+			wantTags: []string{"dev", "b", "r"},
+		},
+		{
+			name: "malformed_method_in_template",
+			code: "dml 1.4;\ndevice dev;\ntemplate t {\n" +
+				"    method stringify;\n    param p = 1;\n}\n",
+			wantTags: []string{"dev", "t"},
+		},
+		{
+			name: "malformed_hash_if_and_param",
+			code: "dml 1.4;\ndevice dev;\n#if (.foo) {\n    param p = 1;\n" +
+				"}\nparam broken = ;\ntypedef ;\n",
+			wantTags: []string{"dev", "p"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			file := parseDML(tc.code)
+			tags := ExtractFileTags(file, "broken.dml", ExtractOptions{})
+			got := make(map[string]bool, len(tags))
+			for _, tag := range tags {
+				got[tag.Name] = true
+			}
+			for _, want := range tc.wantTags {
+				if !got[want] {
+					t.Errorf("missing expected tag %q in %v", want, tags)
+				}
+			}
+		})
 	}
 }

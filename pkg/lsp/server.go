@@ -296,9 +296,9 @@ func (s *Server) publishDiagnostics(
 		version = entry.Version
 	}
 
-	diags, tokens, tree := diagnoseWithTokens(entry.Content)
-	if len(diags) == 0 && tree != nil {
-		if !s.fsCache.setParsedIfMatch(uriStr, targetHash, tokens, tree) {
+	diags, astFile := diagnoseFile(entry.Path, entry.Content)
+	if len(diags) == 0 && astFile != nil {
+		if !s.fsCache.SetASTIfMatch(uriStr, targetHash, astFile) {
 			return
 		}
 	} else if !s.fsCache.HasOverlayWithHash(uriStr, targetHash) {

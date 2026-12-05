@@ -10,9 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/timoschenko/dmltools/pkg/dmlex"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 	"github.com/timoschenko/dmltools/pkg/fs/lookup"
-	"github.com/timoschenko/dmltools/pkg/fs/stream"
 )
 
 const implicitBuiltinsImport = "dml-builtins.dml"
@@ -188,7 +187,7 @@ func (r *deviceResolver) resolveImportPath(
 	searchDirs := make([]string, 0, len(r.includeDirs)+2)
 	searchDirs = append(searchDirs, r.includeDirs...)
 	searchDirs = append(searchDirs, r.deviceDir, importingDir)
-	return dmlex.ResolveImportPath(
+	return dmlast.ResolveImportPath(
 		importingPath,
 		impName,
 		searchDirs,
@@ -319,10 +318,9 @@ func collectDeviceFiles(
 			continue
 		}
 
-		buf := stream.NewHashedBufferFromString(curr, string(data))
-		file := dmlex.ParseStream(buf)
-		tree := file.Parser.Dml()
-		hasDevice, _, _, imports := dmlex.ExtractDmlFileMeta(tree)
+		file := dmlast.ParseBytes(curr, data, dmlast.ParseImportsOnly)
+		hasDevice := file != nil && file.Device != nil
+		imports := file.CollectImports()
 
 		isRoot := curr == resolver.rootDisplayPath
 		if isRoot && !hasDevice {
@@ -350,23 +348,24 @@ func collectDeviceFiles(
 		}
 
 		for _, imp := range imports {
-			resolved, ok := resolver.resolveImportPath(curr, imp.Name)
+			resolved, ok := resolver.resolveImportPath(curr, imp.Path)
 			if !ok {
+				impLine, _ := file.Source.LineCol(imp.NodeSpan.Start)
 				if resolver.followAllImport {
 					return nil, fmt.Errorf(
 						"imported file not found: %s (imported by %s:%d)",
-						imp.Name,
+						imp.Path,
 						curr,
-						imp.Line,
+						impLine,
 					)
 				}
 				if resolver.verbose {
 					_, _ = fmt.Fprintf(
 						stderr,
 						"dmltag: imported file %q not found in %s:%d\n",
-						imp.Name,
+						imp.Path,
 						curr,
-						imp.Line,
+						impLine,
 					)
 				}
 				continue
