@@ -14,9 +14,10 @@ import (
 	"strings"
 
 	"github.com/timoschenko/dmltools/pkg/fs"
+	"github.com/timoschenko/dmltools/pkg/printer"
 )
 
-const DefaultMaxLineCap = 99
+const DefaultMaxLineCap = printer.DefaultLineCap
 
 var (
 	Version   = "dev"
@@ -129,6 +130,9 @@ var implementedFlags = map[string]bool{
 }
 
 func isFlagImplemented(flagName string) bool {
+	if flagName == "diff" {
+		return printer.DiffEnabled
+	}
 	if isDebugEnabled {
 		switch flagName {
 		case "cpuprofile", "memprofile":
@@ -162,12 +166,6 @@ func isFlagImplemented(flagName string) bool {
 //                                 using will be emitted.
 // --no-cache                      Skip reading and writing the cache, forcing
 //                                 dmlfmt to reformat all included files.
-// --diff                          Don't write the files back, just output a
-//                                 diff to indicate what changes dmlfmt would've
-//                                 made. They are printed to stdout so
-//                                 capturing them is simple.
-//  Only
-//                                 applies when --diff is given.
 // --line-ranges START-END         When specified, dmlfmt will try its best to
 //                                 only format these lines. This option can be
 //                                 specified multiple times, and a union of the
@@ -195,7 +193,27 @@ Options:
                                   change. Return code 1 means some files would
                                   be reformatted. Return code 123 means there
                                   was an internal error.
-  --color / --no-color            Show (or do not show) colored diff.
+`, DefaultMaxLineCap)
+	if printer.DiffEnabled {
+		_, _ = fmt.Fprint(
+			w,
+			"  --diff                          Don't write the files back, "+
+				"just output a\n"+
+				"                                  diff to indicate what "+
+				"changes dmlfmt\n"+
+				"                                  would've made. They are "+
+				"printed to stdout\n"+
+				"                                  so capturing them is "+
+				"simple.\n",
+		)
+	}
+	colorDesc := "colored output."
+	if printer.DiffEnabled {
+		colorDesc = "colored diff."
+	}
+	_, _ = fmt.Fprintf(
+		w,
+		`  --color / --no-color            Show (or do not show) %s
   --fast / --safe                 By default, dmlfmt performs formatting
                                   with a safety check that re-formats changes
                                   to verify parser and formatting stability
@@ -249,7 +267,11 @@ Options:
   --nerd-stats                    Record performance and memory metrics and
                                   print at exit.
   -h, --help                      Show this message and exit.
-`, DefaultMaxLineCap, DefaultExcludePattern, DefaultIncludePattern)
+`,
+		colorDesc,
+		DefaultExcludePattern,
+		DefaultIncludePattern,
+	)
 	if isDebugEnabled {
 		_, _ = fmt.Fprint(w, `
 Debug Options:

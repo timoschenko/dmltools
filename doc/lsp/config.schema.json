@@ -27,6 +27,11 @@
             "lanes": 16,
             "deprecated_flag": null
           }
+        },
+        "format": {
+          "enable": true,
+          "lineLength": 99,
+          "fast": false
         }
       }
     }
@@ -73,6 +78,36 @@
               "$ref": "#/$defs/defineValue"
             }
           }
+        },
+        "format": {
+          "$ref": "#/$defs/formatConfig"
+        }
+      }
+    },
+    "formatConfig": {
+      "title": "Document formatting settings",
+      "description": "Global whole-document formatting settings for textDocument/formatting.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "enable": {
+          "title": "Enable document formatting",
+          "description": "Whether textDocument/formatting is enabled in dmlsp.",
+          "type": "boolean",
+          "default": false
+        },
+        "lineLength": {
+          "title": "Maximum line length",
+          "description": "Maximum recommended line length in characters before wrapping.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 99
+        },
+        "fast": {
+          "title": "Skip safety validation",
+          "description": "Turn off post-format re-parse and idempotency safety check (mirrors dmlfmt --fast).",
+          "type": "boolean",
+          "default": false
         }
       }
     },

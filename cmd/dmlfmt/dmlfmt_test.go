@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/timoschenko/dmltools/pkg/fs/stream"
+	"github.com/timoschenko/dmltools/pkg/printer"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -175,7 +176,6 @@ func TestRunHelp(t *testing.T) {
 		"-l, --line-length INTEGER",
 		// "-t, --target-version [1.2|1.4]",
 		"--check",
-		// "--diff",
 		// "--line-ranges START-END",
 		"--fast / --safe",
 		"--include TEXT",
@@ -186,6 +186,22 @@ func TestRunHelp(t *testing.T) {
 	for _, flagStr := range expectedFlags {
 		if !strings.Contains(helpOut, flagStr) {
 			t.Errorf("help output missing %q", flagStr)
+		}
+	}
+	if printer.DiffEnabled {
+		if !strings.Contains(helpOut, "--diff") {
+			t.Errorf("help output missing %q", "--diff")
+		}
+		if !strings.Contains(helpOut, "colored diff.") {
+			t.Errorf("help output missing %q", "colored diff.")
+		}
+	} else {
+		if strings.Contains(helpOut, "--diff") {
+			t.Errorf("help output should omit --diff in nodiff build")
+		}
+		if !strings.Contains(helpOut, "colored output.") ||
+			strings.Contains(helpOut, "colored diff.") {
+			t.Errorf("unexpected color description in nodiff help: %q", helpOut)
 		}
 	}
 	if !strings.Contains(helpOut, "which can be") ||
@@ -220,7 +236,6 @@ func TestUnsupportedAndUnimplementedFlagsExit123(t *testing.T) {
 			"unimplemented --enable-unstable-feature",
 			[]string{"--enable-unstable-feature", "foo"},
 		},
-		{"unimplemented --diff", []string{"--diff"}},
 		{"unimplemented --line-ranges", []string{"--line-ranges", "1-10"}},
 		{"unsupported flag --config", []string{"--config", "cfg.toml"}},
 		{"unimplemented --no-cache", []string{"--no-cache"}},

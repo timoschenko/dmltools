@@ -696,3 +696,136 @@ func TestUIVerbose(t *testing.T) {
 		}
 	})
 }
+
+func TestUIStatusRouting(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SetStatusToErr", func(t *testing.T) {
+		t.Parallel()
+		var out, err bytes.Buffer
+		ui := NewUI(&out, &err, ColorNever)
+		ui.SetStatusToErr()
+
+		ui.WriteDiff("--- a\n+++ b\n")
+		ui.WouldReformat("dev.dml")
+		ui.Processing("dev.dml")
+		ui.Unchanged("dev.dml")
+		ui.PrintReport(NewReport(true))
+
+		if out.String() != "--- a\n+++ b\n" {
+			t.Errorf("expected only diff on stdout, got %q", out.String())
+		}
+		errStr := err.String()
+		if !strings.Contains(errStr, "would reformat dev.dml\n") ||
+			!strings.Contains(errStr, "Processing dev.dml...\n") ||
+			!strings.Contains(
+				errStr,
+				"dev.dml already well formatted, good job.\n",
+			) {
+			t.Errorf("expected status messages on stderr, got %q", errStr)
+		}
+	})
+
+	t.Run("SetStatusWriterDiscard", func(t *testing.T) {
+		t.Parallel()
+		var out, err bytes.Buffer
+		ui := NewUI(&out, &err, ColorNever)
+		ui.SetStatusWriter(nil)
+
+		ui.WriteDiff("--- a\n+++ b\n")
+		ui.WouldReformat("dev.dml")
+		ui.Ignored("old.dml", "1.2")
+		ui.PrintNoFiles()
+		ui.PrintError("Error: boom")
+
+		if out.String() != "--- a\n+++ b\n" {
+			t.Errorf("expected diff on stdout, got %q", out.String())
+		}
+		if err.String() != "Error: boom\n" {
+			t.Errorf("expected only PrintError on stderr, got %q", err.String())
+		}
+	})
+}
+
+func TestUIWriteDiffColor(t *testing.T) {
+	t.Parallel()
+
+	sample := "--- f.dml\n" +
+		"+++ f.dml\n" +
+		"@@ -1,4 +1,4 @@\n" +
+		" keep\n" +
+		"-a\r\n" +
+		"--- comment\n" +
+		"+a\n" +
+		"+++ added\n" +
+		"\\ No newline at end of file\n"
+
+	t.Run("ColorNeverLeavesDiffPlain", func(t *testing.T) {
+		t.Parallel()
+		var out, err bytes.Buffer
+		ui := NewUI(&out, &err, ColorNever)
+		ui.WriteDiff(sample)
+		if out.String() != sample {
+			t.Fatalf("got:\n%q\nwant:\n%q", out.String(), sample)
+		}
+	})
+
+	t.Run("ColorAlwaysColorsHeadersHunksAndCRLF", func(t *testing.T) {
+		t.Parallel()
+		var out, err bytes.Buffer
+		ui := NewUI(&out, &err, ColorAlways)
+		ui.WriteDiff(sample)
+
+		want := "\033[1m--- f.dml\033[0m\n" +
+			"\033[1m+++ f.dml\033[0m\n" +
+			"\033[36m@@ -1,4 +1,4 @@\033[0m\n" +
+			" keep\n" +
+			"\033[31m-a\033[0m\r\n" +
+			"\033[31m--- comment\033[0m\n" +
+			"\033[32m+a\033[0m\n" +
+			"\033[32m+++ added\033[0m\n" +
+			"\\ No newline at end of file\n"
+
+		if out.String() != want {
+			t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
+		}
+	})
+}
+
+func TestUIConcurrentStatusAndColorMutations(t *testing.T) {
+	t.Parallel()
+
+	var out, errBuf, alt bytes.Buffer
+	ui := NewUI(&out, &errBuf, ColorAuto)
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for j := range 20 {
+				switch (id + j) % 3 {
+				case 0:
+					ui.SetStatusToErr()
+				case 1:
+					ui.SetStatusWriter(&alt)
+				case 2:
+					if j%2 == 0 {
+						ui.SetColorMode(ColorAlways)
+					} else {
+						ui.SetColorMode(ColorNever)
+					}
+				}
+				ui.WriteDiff("--- a.dml\n+++ a.dml\n@@ -1 +1 @@\n-a\n+b\n")
+				ui.WouldReformat("a.dml")
+				ui.Reformatted("a.dml")
+				ui.PrintError("Error: concurrent %d", j)
+				ui.Verbose("verbose %d\n", j)
+				r := NewReport(true)
+				r.IncrementReformatted()
+				ui.PrintReport(r)
+			}
+		}(i)
+	}
+	wg.Wait()
+}

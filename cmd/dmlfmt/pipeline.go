@@ -4,11 +4,9 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,8 +25,10 @@ import (
 
 // InputJob represents a file read into memory and ready for parsing and formatting.
 type InputJob struct {
+	Index     int
 	Path      string
 	OrigMode  os.FileMode
+	ModTime   time.Time
 	Size      int
 	Buffer    *stream.HashedBuffer
 	InputHash stream.Hash
@@ -36,20 +36,29 @@ type InputJob struct {
 
 // OutputJob represents the formatting result of an InputJob.
 type OutputJob struct {
+	Index         int
 	Path          string
 	OrigMode      os.FileMode
 	InputHash     stream.Hash
 	OutputHash    stream.Hash
 	OutputBuffer  []byte
+	DiffOutput    string
 	SyntaxErrors  bool
 	Err           error
 	WouldReformat bool
 	Ignored       bool
 	IgnoreReason  string
+	DeviceFailed  bool
 	HasDeviceTag  bool
 	DeviceLine    int
 	DeviceColumn  int
 	Imports       []ImportRef
+}
+
+type formattingJobOptions struct {
+	LineCap  int
+	Safe     bool
+	DiffMode bool
 }
 
 // parseDmlStream parses input into a DmlFile and AST tree using an ErrorListener configured for path.
@@ -87,6 +96,7 @@ func parseInput(
 			ver = "1.2"
 		}
 		return nil, nil, &OutputJob{
+			Index:        job.Index,
 			Path:         job.Path,
 			Ignored:      true,
 			IgnoreReason: ver,
@@ -98,6 +108,7 @@ func parseInput(
 			ui.SyntaxError(e)
 		}
 		return nil, nil, &OutputJob{
+			Index:        job.Index,
 			Path:         job.Path,
 			SyntaxErrors: true,
 		}
@@ -115,28 +126,13 @@ func formatAST(
 	lineCap int,
 	panicPrefix string,
 ) (stream.Hash, error) {
-	// TODO: AI slop
-	hasher := stream.NewFileHasher()
-	writer := bufio.NewWriter(io.MultiWriter(buf, hasher))
-
-	var printErr error
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				printErr = fmt.Errorf("%s: %v", panicPrefix, r)
-			}
-		}()
-		printErr = printer.PrinterWriteTo(tree, file, writer, lineCap)
-	}()
-
-	if printErr == nil {
-		printErr = writer.Flush()
-	}
-	if printErr != nil {
-		return stream.Hash{}, printErr
-	}
-
-	return hasher.Sum(), nil
+	return printer.FormatAST(
+		buf,
+		tree,
+		file,
+		printer.DefaultSettings(lineCap),
+		panicPrefix,
+	)
 }
 
 // validateFormatting performs a safety check by re-parsing and re-formatting the output
@@ -147,71 +143,12 @@ func validateFormatting(
 	expectedHash stream.Hash,
 	lineCap int,
 ) error {
-	// TODO: AI slop
-	valInputStream := stream.NewHashedBufferFromString(path, formatted.String())
-	valFile, valTree, valErrorCounter := parseDmlStream(valInputStream, path)
-
-	if len(valErrorCounter.Errors) > 0 || valFile.Parser.HasError() {
-		if len(valErrorCounter.Errors) > 0 {
-			first := valErrorCounter.Errors[0]
-			return dmlex.NewSyntaxErrorInfo(
-				path,
-				first.Line(),
-				first.Column(),
-				first.Length(),
-				first.Symbol(),
-				fmt.Sprintf(
-					"syntax error during safety check: %s",
-					first.Message(),
-				),
-				dmlex.FFORMAT,
-			)
-		}
-		return dmlex.NewSyntaxErrorInfo(
-			path,
-			1,
-			1,
-			1,
-			"",
-			"syntax error during safety check",
-			dmlex.FFORMAT,
-		)
-	}
-
-	var valBuf bytes.Buffer
-	valBuf.Grow(formatted.Len())
-	valOutputHash, valPrintErr := formatAST(
-		&valBuf,
-		valTree,
-		valFile,
-		lineCap,
-		"printer panic during safety check",
+	return printer.ValidateFormatting(
+		path,
+		formatted.Bytes(),
+		expectedHash,
+		printer.DefaultSettings(lineCap),
 	)
-	if valPrintErr != nil {
-		return dmlex.NewSyntaxErrorInfo(
-			path,
-			1,
-			1,
-			1,
-			"",
-			valPrintErr.Error(),
-			errors.Join(dmlex.FFORMAT, valPrintErr),
-		)
-	}
-
-	if valOutputHash != expectedHash {
-		return dmlex.NewSyntaxErrorInfo(
-			path,
-			1,
-			1,
-			1,
-			"",
-			"additional formatting detected (formatting is not idempotent)",
-			dmlex.FFORMAT,
-		)
-	}
-
-	return nil
 }
 
 // processFormattingJob performs ANTLR parsing and printer layout formatting on an InputJob.
@@ -219,6 +156,23 @@ func processFormattingJob(
 	job InputJob,
 	lineCap int,
 	safe bool,
+	ui *UI,
+	stats StatsCollector,
+) OutputJob {
+	return processFormattingJobWithOptions(
+		job,
+		formattingJobOptions{
+			LineCap: lineCap,
+			Safe:    safe,
+		},
+		ui,
+		stats,
+	)
+}
+
+func processFormattingJobWithOptions(
+	job InputJob,
+	opts formattingJobOptions,
 	ui *UI,
 	stats StatsCollector,
 ) OutputJob {
@@ -235,6 +189,7 @@ func processFormattingJob(
 		return *earlyJob
 	}
 
+	lineCap := opts.LineCap
 	if lineCap <= 0 {
 		lineCap = DefaultMaxLineCap
 	}
@@ -255,7 +210,8 @@ func processFormattingJob(
 
 	if printErr != nil {
 		return OutputJob{
-			Path: job.Path,
+			Index: job.Index,
+			Path:  job.Path,
 			Err: fmt.Errorf(
 				"formatting file %s: %w",
 				job.Path,
@@ -264,25 +220,40 @@ func processFormattingJob(
 		}
 	}
 
+	var diffOutput string
 	wouldReformat := outputHash != job.InputHash
 	if !wouldReformat {
 		outBuf.Reset()
-	} else if safe {
-		validationStartTime := time.Now()
-		defer func() {
+	} else {
+		if opts.Safe {
+			validationStartTime := time.Now()
+			err := validateFormatting(
+				job.Path,
+				&outBuf,
+				outputHash,
+				lineCap,
+			)
 			stats.RecordValidate(time.Since(validationStartTime))
-		}()
-
-		if err := validateFormatting(
-			job.Path,
-			&outBuf,
-			outputHash,
-			lineCap,
-		); err != nil {
-			return OutputJob{
-				Path: job.Path,
-				Err:  err,
+			if err != nil {
+				return OutputJob{
+					Index: job.Index,
+					Path:  job.Path,
+					Err:   err,
+				}
 			}
+		}
+		if printer.DiffEnabled && opts.DiffMode {
+			diffOutput = printer.UnifiedDiff(
+				job.Buffer.GetRawString(),
+				outBuf.String(),
+				printer.UnifiedDiffOptions{
+					FromFile: job.Path,
+					FromDate: printer.FormatDiffTimestamp(job.ModTime),
+					ToFile:   job.Path,
+					ToDate:   printer.FormatDiffTimestamp(time.Now()),
+				},
+			)
+			outBuf.Reset()
 		}
 	}
 
@@ -291,11 +262,13 @@ func processFormattingJob(
 	hasDevice, devLine, devCol, imports := extractDmlFileMeta(tree)
 
 	return OutputJob{
+		Index:         job.Index,
 		Path:          job.Path,
 		OrigMode:      job.OrigMode,
 		InputHash:     job.InputHash,
 		OutputHash:    outputHash,
 		OutputBuffer:  outBuf.Bytes(),
+		DiffOutput:    diffOutput,
 		WouldReformat: wouldReformat,
 		HasDeviceTag:  hasDevice,
 		DeviceLine:    devLine,
@@ -345,6 +318,7 @@ func readInputJob(path string, stats StatsCollector) (InputJob, error) {
 	return InputJob{
 		Path:      path,
 		OrigMode:  info.Mode().Perm(),
+		ModTime:   info.ModTime(),
 		Size:      size,
 		Buffer:    buf,
 		InputHash: buf.Hash(),
@@ -395,11 +369,18 @@ func runPipeline(
 		return ExitCodeOK
 	}
 
-	report := NewReport(cfg.Check)
+	diffMode := printer.DiffEnabled && cfg.Diff
+	report := NewReport(cfg.Check || diffMode)
 
 	workers := cfg.Workers
 	if workers <= 0 {
 		workers = runtime.NumCPU()
+	}
+
+	jobOpts := formattingJobOptions{
+		LineCap:  cfg.LineLength,
+		Safe:     cfg.Safe,
+		DiffMode: diffMode,
 	}
 
 	processChan := make(chan InputJob, workers*2)
@@ -410,10 +391,9 @@ func runPipeline(
 	for range max(workers, 1) {
 		processWg.Go(func() {
 			for job := range processChan {
-				writeChan <- processFormattingJob(
+				writeChan <- processFormattingJobWithOptions(
 					job,
-					cfg.LineLength,
-					cfg.Safe,
+					jobOpts,
 					ui,
 					stats,
 				)
@@ -432,12 +412,74 @@ func runPipeline(
 
 	var (
 		pathIdx       int
+		dispatchIdx   int
+		nextEmitIdx   int
 		nextJob       InputJob
 		hasPending    bool
 		inFlight      int
 		processClosed bool
 	)
+	var pending map[int]OutputJob
+	if diffMode {
+		pending = make(map[int]OutputJob)
+	}
 	writeOut := writeChan
+
+	handleResult := func(job *OutputJob) {
+		if job.SyntaxErrors {
+			hasErrors = true
+			report.IncrementFailed()
+			return
+		}
+		if job.Err != nil {
+			emitJobError(ui, job.Err)
+			hasErrors = true
+			report.IncrementFailed()
+			return
+		}
+		if job.Ignored {
+			ui.Ignored(job.Path, job.IgnoreReason)
+			if job.IgnoreReason == "1.2" || job.IgnoreReason == "" {
+				report.IncrementIgnoredDml12()
+			}
+			return
+		}
+		if job.DeviceFailed {
+			hasErrors = true
+			report.IncrementFailed()
+			return
+		}
+		if !job.WouldReformat {
+			if cfg.Verbose {
+				ui.Unchanged(job.Path)
+			}
+			report.IncrementUnchanged()
+			return
+		}
+		if printer.DiffEnabled && diffMode {
+			ui.WriteDiff(job.DiffOutput)
+			ui.WouldReformat(job.Path)
+			if cfg.Check {
+				wouldReformat = true
+			}
+			report.IncrementReformatted()
+			return
+		}
+		if cfg.Check {
+			ui.WouldReformat(job.Path)
+			wouldReformat = true
+			report.IncrementReformatted()
+			return
+		}
+
+		if err := flushReformattedFile(ui, job, stats); err != nil {
+			ui.PrintError("Error: %v", err)
+			hasErrors = true
+			report.IncrementFailed()
+			return
+		}
+		report.IncrementReformatted()
+	}
 
 	for writeOut != nil {
 		if !hasPending && pathIdx < len(paths) {
@@ -462,6 +504,8 @@ func runPipeline(
 				report.IncrementFailed()
 				continue
 			}
+			job.Index = dispatchIdx
+			dispatchIdx++
 			nextJob = job
 			hasPending = true
 		}
@@ -484,51 +528,31 @@ func runPipeline(
 				continue
 			}
 			inFlight--
-			if job.SyntaxErrors {
-				hasErrors = true
-				report.IncrementFailed()
-				continue
+			if !job.SyntaxErrors && job.Err == nil && !job.Ignored &&
+				cfg.DeviceSet {
+				job.DeviceFailed = handleDeviceJobResult(
+					&job,
+					resolver,
+					cfg,
+					ui,
+					&paths,
+				)
 			}
-			if job.Err != nil {
-				emitJobError(ui, job.Err)
-				hasErrors = true
-				report.IncrementFailed()
-				continue
-			}
-			if job.Ignored {
-				ui.Ignored(job.Path, job.IgnoreReason)
-				if job.IgnoreReason == "1.2" || job.IgnoreReason == "" {
-					report.IncrementIgnoredDml12()
-				}
-				continue
-			}
-			if cfg.DeviceSet &&
-				handleDeviceJobResult(&job, resolver, cfg, ui, &paths) {
-				hasErrors = true
-				report.IncrementFailed()
-				continue
-			}
-			if !job.WouldReformat {
-				if cfg.Verbose {
-					ui.Unchanged(job.Path)
-				}
-				report.IncrementUnchanged()
-				continue
-			}
-			if cfg.Check {
-				ui.WouldReformat(job.Path)
-				wouldReformat = true
-				report.IncrementReformatted()
+			if !diffMode {
+				handleResult(&job)
 				continue
 			}
 
-			if err := flushReformattedFile(ui, &job, stats); err != nil {
-				ui.PrintError("Error: %v", err)
-				hasErrors = true
-				report.IncrementFailed()
-				continue
+			pending[job.Index] = job
+			for {
+				next, ready := pending[nextEmitIdx]
+				if !ready {
+					break
+				}
+				delete(pending, nextEmitIdx)
+				nextEmitIdx++
+				handleResult(&next)
 			}
-			report.IncrementReformatted()
 		case processIn <- nextJob:
 			inFlight++
 			hasPending = false

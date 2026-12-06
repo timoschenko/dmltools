@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 )
 
 type strictIncludeList []string
@@ -57,9 +58,97 @@ func (m *strictDefineEntries) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+type strictBool struct {
+	set bool
+	val bool
+}
+
+func (b *strictBool) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("true")) {
+		b.set = true
+		b.val = true
+		return nil
+	}
+	if bytes.Equal(trimmed, []byte("false")) {
+		b.set = true
+		b.val = false
+		return nil
+	}
+	return errors.New("expected a boolean")
+}
+
+type strictInt struct {
+	set bool
+	val int
+}
+
+func (n *strictInt) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || trimmed[0] == '"' ||
+		bytes.Equal(trimmed, []byte("null")) ||
+		bytes.Equal(trimmed, []byte("true")) ||
+		bytes.Equal(trimmed, []byte("false")) {
+		return errors.New("expected an integer")
+	}
+	if bytes.ContainsAny(trimmed, ".eE") {
+		return errors.New("expected an integer, not a floating-point number")
+	}
+	parsed, err := strconv.Atoi(string(trimmed))
+	if err != nil {
+		return fmt.Errorf("expected an integer: %w", err)
+	}
+	n.set = true
+	n.val = parsed
+	return nil
+}
+
+type strictFormatPayload struct {
+	Enable     strictBool `json:"enable"`
+	LineLength strictInt  `json:"lineLength"`
+	Fast       strictBool `json:"fast"`
+}
+
+type strictFormatConfig struct {
+	raw *RawFormatConfig
+}
+
+func (f *strictFormatConfig) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
+		f.raw = nil
+		return nil
+	}
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return errors.New("format configuration must be a JSON object")
+	}
+
+	var payload strictFormatPayload
+	if err := decodeStrictJSON(trimmed, &payload); err != nil {
+		return fmt.Errorf("format: %w", err)
+	}
+
+	raw := &RawFormatConfig{}
+	if payload.Enable.set {
+		v := payload.Enable.val
+		raw.Enable = &v
+	}
+	if payload.LineLength.set {
+		v := payload.LineLength.val
+		raw.LineLength = &v
+	}
+	if payload.Fast.set {
+		v := payload.Fast.val
+		raw.Fast = &v
+	}
+	f.raw = raw
+	return nil
+}
+
 type jsonSectionPayload struct {
 	Include map[string]strictIncludeList   `json:"include"`
 	Define  map[string]strictDefineEntries `json:"define"`
+	Format  strictFormatConfig             `json:"format"`
 }
 
 // ParseSection parses an unwrapped "dmlsp" configuration object
@@ -78,7 +167,9 @@ func ParseSection(raw []byte) (*Config, error) {
 		return nil, err
 	}
 
-	rawCfg := RawConfig{}
+	rawCfg := RawConfig{
+		Format: payload.Format.raw,
+	}
 	if payload.Include != nil {
 		rawCfg.Include = make(map[string][]string, len(payload.Include))
 		for k, v := range payload.Include {

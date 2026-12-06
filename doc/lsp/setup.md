@@ -144,7 +144,7 @@ TBD
 
 ---
 
-## 3. Server Configuration (`include` & `define`)
+## 3. Server Configuration (`include`, `define` & `format`)
 
 `dmlsp` accepts per-file wildcard configuration under the `"dmlsp"` settings key via:
 - `initializationOptions` (`{ "dmlsp": { ... } }`),
@@ -172,6 +172,11 @@ See [`config.schema.json`](config.schema.json) for the formal JSON Schema (Draft
         "lanes": 16,
         "deprecated_flag": null
       }
+    },
+    "format": {
+      "enable": true,
+      "lineLength": 99,
+      "fast": false
     }
   }
 }
@@ -190,6 +195,10 @@ See [`config.schema.json`](config.schema.json) for the formal JSON Schema (Draft
   - Values may be DML literals (`bool`, integer, float, string) or `null` (which undefines an inherited define from a less-specific pattern).
   - Matching patterns are merged with more-specific overriding less-specific.
   - Note: `define` entries are currently validated and exposed via the `pkg/lsp` configuration API; `#if` / `#else` compile-time evaluation in diagnostics and navigation is planned for a follow-up.
+- **`format`** (global formatting settings for `textDocument/formatting`):
+  - `enable` (`boolean`, default `false`): Opt-in toggle for LSP whole-document formatting.
+  - `lineLength` (`integer >= 1`, default `99`): Maximum line length before wrapping.
+  - `fast` (`boolean`, default `false`): Skips post-format re-parse and idempotency validation when `true`.
 - **Atomic Validation**: Unknown keys or invalid patterns/values reject the entire configuration update, preserve the previous valid configuration, and report an error via `window/showMessage`.
 
 ### Editor Examples
@@ -206,6 +215,10 @@ See [`config.schema.json`](config.schema.json) for the formal JSON Schema (Draft
           ["*"] = { "/path/to/simics/dml" },
           ["common/*"] = { "extra/include" },
         },
+        format = {
+          enable = true,
+          lineLength = 99,
+        },
       },
     },
   })
@@ -216,6 +229,9 @@ See [`config.schema.json`](config.schema.json) for the formal JSON Schema (Draft
     "dmlsp": {
       "include": {
         "*": ["/path/to/simics/dml"]
+      },
+      "format": {
+        "enable": true
       }
     }
   }

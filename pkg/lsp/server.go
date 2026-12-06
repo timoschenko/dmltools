@@ -6,6 +6,7 @@ package lsp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,27 +33,33 @@ var (
 	ErrServerShuttingDown = errors.New("server is shutting down")
 )
 
+const formattingRegistrationID = "dmlsp-formatting"
+
 // Server implements the protocol.Server interface for DML.
 type Server struct {
 	protocol.UnimplementedServer
 
-	mu                   sync.Mutex
-	state                ServerState
-	logger               *slog.Logger
-	onExit               func()
-	exitCh               chan struct{}
-	exitOnce             sync.Once
-	fsCache              *FsCache
-	client               protocol.Client
-	debounceDur          time.Duration
-	diagMu               sync.Mutex
-	diagTimers           map[string]*time.Timer
-	workspaceRoot        string
-	version              string
-	config               *Config
-	clientSupportsConfig bool
-	hasInitialConfig     bool
-	initConfigErr        error
+	mu                              sync.Mutex
+	state                           ServerState
+	logger                          *slog.Logger
+	onExit                          func()
+	exitCh                          chan struct{}
+	exitOnce                        sync.Once
+	fsCache                         *FsCache
+	client                          protocol.Client
+	debounceDur                     time.Duration
+	diagMu                          sync.Mutex
+	diagTimers                      map[string]*time.Timer
+	workspaceRoot                   string
+	version                         string
+	config                          *Config
+	clientSupportsConfig            bool
+	clientSupportsDynamicFormatting bool
+	initializedReceived             bool
+	formattingRegMu                 sync.Mutex
+	formattingRegistered            bool
+	hasInitialConfig                bool
+	initConfigErr                   error
 }
 
 // Option configures a Server instance.
@@ -227,6 +234,13 @@ func (s *Server) Initialize(
 		s.clientSupportsConfig = true
 	}
 
+	if params.Capabilities.TextDocument != nil &&
+		params.Capabilities.TextDocument.Formatting != nil &&
+		params.Capabilities.TextDocument.Formatting.DynamicRegistration != nil &&
+		*params.Capabilities.TextDocument.Formatting.DynamicRegistration {
+		s.clientSupportsDynamicFormatting = true
+	}
+
 	if len(params.InitializationOptions) > 0 {
 		cfg, present, err := ParseSettings(
 			[]byte(params.InitializationOptions),
@@ -258,22 +272,27 @@ func (s *Server) Initialize(
 		Save:      &protocol.SaveOptions{},
 	}
 
-	return &protocol.InitializeResult{
-		Capabilities: protocol.ServerCapabilities{
-			PositionEncoding:       protocol.PositionEncodingKindUTF16,
-			TextDocumentSync:       syncOptions,
-			DeclarationProvider:    protocol.Boolean(true),
-			DefinitionProvider:     protocol.Boolean(true),
-			TypeDefinitionProvider: protocol.Boolean(true),
-			ImplementationProvider: protocol.Boolean(true),
-			ReferencesProvider:     protocol.Boolean(true),
-			DocumentSymbolProvider: protocol.Boolean(true),
-			SemanticTokensProvider: &protocol.SemanticTokensOptions{
-				Legend: SemanticTokensLegend(),
-				Full:   protocol.Boolean(true),
-				Range:  protocol.Boolean(true),
-			},
+	caps := protocol.ServerCapabilities{
+		PositionEncoding:       protocol.PositionEncodingKindUTF16,
+		TextDocumentSync:       syncOptions,
+		DeclarationProvider:    protocol.Boolean(true),
+		DefinitionProvider:     protocol.Boolean(true),
+		TypeDefinitionProvider: protocol.Boolean(true),
+		ImplementationProvider: protocol.Boolean(true),
+		ReferencesProvider:     protocol.Boolean(true),
+		DocumentSymbolProvider: protocol.Boolean(true),
+		SemanticTokensProvider: &protocol.SemanticTokensOptions{
+			Legend: SemanticTokensLegend(),
+			Full:   protocol.Boolean(true),
+			Range:  protocol.Boolean(true),
 		},
+	}
+	if !s.clientSupportsDynamicFormatting {
+		caps.DocumentFormattingProvider = protocol.Boolean(true)
+	}
+
+	return &protocol.InitializeResult{
+		Capabilities: caps,
 		ServerInfo: protocol.ServerInfo{
 			Name:    "dmlsp",
 			Version: protocol.NewOptional(s.version),
@@ -296,6 +315,7 @@ func (s *Server) Initialized(
 		return nil
 	}
 
+	s.initializedReceived = true
 	initErr := s.initConfigErr
 	s.initConfigErr = nil
 	shouldPull := initErr == nil && s.clientSupportsConfig &&
@@ -308,6 +328,8 @@ func (s *Server) Initialized(
 	}
 	if shouldPull {
 		s.pullConfiguration(ctx)
+	} else {
+		s.syncFormattingRegistration(ctx)
 	}
 	return nil
 }
@@ -357,6 +379,7 @@ func (s *Server) DidChangeConfiguration(
 	s.mu.Unlock()
 
 	s.logger.Info("updated dmlsp configuration")
+	s.syncFormattingRegistration(ctx)
 	return nil
 }
 
@@ -410,6 +433,77 @@ func (s *Server) pullConfiguration(ctx context.Context) {
 	s.mu.Unlock()
 
 	s.logger.Info("applied pulled dmlsp configuration")
+	s.syncFormattingRegistration(ctx)
+}
+
+func (s *Server) syncFormattingRegistration(ctx context.Context) {
+	s.formattingRegMu.Lock()
+	defer s.formattingRegMu.Unlock()
+
+	s.mu.Lock()
+	initialized := s.initializedReceived
+	supportsDyn := s.clientSupportsDynamicFormatting
+	wantEnabled := s.config.Format().Enable
+	s.mu.Unlock()
+
+	if !initialized || !supportsDyn {
+		return
+	}
+
+	client := s.getClient(ctx)
+	if client == nil {
+		return
+	}
+
+	if wantEnabled && !s.formattingRegistered {
+		regOpts, marshalErr := json.Marshal(
+			protocol.DocumentFormattingRegistrationOptions{},
+		)
+		if marshalErr != nil {
+			s.logger.Warn(
+				"failed to marshal formatting registration options",
+				slog.Any("error", marshalErr),
+			)
+			return
+		}
+		err := client.RegisterCapability(ctx, &protocol.RegistrationParams{
+			Registrations: []protocol.Registration{
+				{
+					ID:              formattingRegistrationID,
+					Method:          protocol.MethodTextDocumentFormatting,
+					RegisterOptions: protocol.LSPAny(regOpts),
+				},
+			},
+		})
+		if err != nil {
+			s.logger.Warn(
+				"failed to register textDocument/formatting capability",
+				slog.Any("error", err),
+			)
+			return
+		}
+		s.formattingRegistered = true
+	} else if !wantEnabled && s.formattingRegistered {
+		err := client.UnregisterCapability(
+			ctx,
+			&protocol.UnregistrationParams{
+				Unregisterations: []protocol.Unregistration{
+					{
+						ID:     formattingRegistrationID,
+						Method: protocol.MethodTextDocumentFormatting,
+					},
+				},
+			},
+		)
+		if err != nil {
+			s.logger.Warn(
+				"failed to unregister textDocument/formatting capability",
+				slog.Any("error", err),
+			)
+			return
+		}
+		s.formattingRegistered = false
+	}
 }
 
 func (s *Server) reportConfigError(ctx context.Context, err error) {
@@ -828,6 +922,49 @@ func (s *Server) SemanticTokensRange(
 	}
 
 	return res, nil
+}
+
+// Formatting handles the "textDocument/formatting" request from the client.
+func (s *Server) Formatting(
+	ctx context.Context,
+	params *protocol.DocumentFormattingParams,
+) ([]protocol.TextEdit, error) {
+	uriStr := string(params.TextDocument.URI)
+	s.logger.Debug("textDocument/formatting",
+		slog.String("uri", uriStr),
+		slog.Uint64("tabSize", uint64(params.Options.TabSize)),
+		slog.Bool("insertSpaces", params.Options.InsertSpaces),
+	)
+
+	cfg := s.Config().Format()
+	if !cfg.Enable {
+		return nil, nil
+	}
+
+	edits, err := FormatDocument(
+		ctx,
+		s.fsCache,
+		uriStr,
+		cfg,
+		params.Options,
+	)
+	if err != nil {
+		if errors.Is(err, context.Canceled) ||
+			errors.Is(err, context.DeadlineExceeded) {
+			s.logger.Debug("formatting request canceled",
+				slog.String("uri", uriStr),
+				slog.Any("error", err),
+			)
+		} else {
+			s.logger.Error("failed to format document",
+				slog.String("uri", uriStr),
+				slog.Any("error", err),
+			)
+		}
+		return nil, err
+	}
+
+	return edits, nil
 }
 
 // DidOpen handles the "textDocument/didOpen" notification.

@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"runtime/pprof"
 	"slices"
+	"time"
 
 	"github.com/timoschenko/dmltools/pkg/dmlex"
 	"github.com/timoschenko/dmltools/pkg/fs/lookup"
@@ -38,13 +39,21 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	isStdin := len(cfg.Sources) == 1 && cfg.Sources[0] == "-"
+	diffMode := printer.DiffEnabled && cfg.Diff
 	stdoutWriter := stdout
-	if cfg.Quiet && !isStdin && !cfg.CodeSet && !cfg.ShowHelp &&
+	if cfg.Quiet && !diffMode && !isStdin && !cfg.CodeSet && !cfg.ShowHelp &&
 		!cfg.ShowVersion {
 		stdoutWriter = io.Discard
 	}
 
 	ui := NewUI(stdoutWriter, stderr, cfg.ColorMode)
+	if diffMode {
+		if cfg.Quiet {
+			ui.SetStatusWriter(io.Discard)
+		} else {
+			ui.SetStatusToErr()
+		}
+	}
 
 	if cfg.ShowHelp {
 		ui.PrintUsage()
@@ -67,6 +76,10 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Reject any unimplemented flags with an explicit error and exit code 123
 	for _, flagName := range cfg.ExplicitFlags {
 		if !isFlagImplemented(flagName) {
+			if flagName == "diff" && !printer.DiffEnabled {
+				ui.PrintError("Error: flag --diff is disabled in this build.")
+				return ExitCodeInternalError
+			}
 			ui.PrintError("Error: flag -%s is not implemented yet.", flagName)
 			return ExitCodeInternalError
 		}
@@ -173,6 +186,7 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			cfg.Code,
 			cfg.LineLength,
 			cfg.Check,
+			diffMode,
 			cfg.Quiet,
 			ui,
 			stats,
@@ -196,7 +210,7 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 					lookup.FilterForceExclude,
 				)
 			}
-			if !cfg.Check {
+			if !cfg.Check && !diffMode {
 				if stdin == nil {
 					stdin = os.Stdin
 				}
@@ -208,6 +222,7 @@ func runWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			cfg.StdinFilename,
 			cfg.LineLength,
 			cfg.Check,
+			diffMode,
 			cfg.Quiet,
 			stdin,
 			ui,
@@ -246,20 +261,25 @@ func formatCode(
 	code string,
 	lineCap int,
 	check bool,
+	diffMode bool,
 	quiet bool,
 	ui *UI,
 	stats StatsCollector,
 ) int {
 	// TODO: AI slop
 	displayName := "<string>"
+	headerName := "<string>"
 	if stdinFilename != "" {
 		displayName = stdinFilename
+		headerName = stdinFilename
 	}
 	return formatBuffer(
 		[]byte(code),
 		displayName,
+		headerName,
 		lineCap,
 		check,
+		diffMode,
 		quiet,
 		ui,
 		stats,
@@ -271,6 +291,7 @@ func formatStdin(
 	stdinFilename string,
 	lineCap int,
 	check bool,
+	diffMode bool,
 	quiet bool,
 	stdin io.Reader,
 	ui *UI,
@@ -286,14 +307,18 @@ func formatStdin(
 		return ExitCodeInternalError
 	}
 	displayName := "-"
+	headerName := "STDIN"
 	if stdinFilename != "" {
 		displayName = stdinFilename
+		headerName = stdinFilename
 	}
 	return formatBuffer(
 		buffer,
 		displayName,
+		headerName,
 		lineCap,
 		check,
+		diffMode,
 		quiet,
 		ui,
 		stats,
@@ -304,8 +329,10 @@ func formatStdin(
 func formatBuffer(
 	buffer []byte,
 	displayName string,
+	headerName string,
 	lineCap int,
 	check bool,
+	diffMode bool,
 	quiet bool,
 	ui *UI,
 	stats StatsCollector,
@@ -340,7 +367,7 @@ func formatBuffer(
 	stats.SnapshotMemory("after_parse")
 
 	if len(errorCounter.Errors) > 0 || file.Parser.HasError() {
-		if !check {
+		if !check && (!printer.DiffEnabled || !diffMode) {
 			_, _ = ui.Write(buffer)
 		}
 		return ExitCodeInternalError
@@ -351,29 +378,49 @@ func formatBuffer(
 	}
 
 	var outBuf bytes.Buffer
-	outHasher := stream.NewFileHasher()
-	writer := io.MultiWriter(&outBuf, outHasher)
+	outBuf.Grow(len(buffer))
 
-	var printErr error
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				printErr = fmt.Errorf("printer panic: %v", r)
-			}
-		}()
-		printErr = printer.PrinterWriteTo(tree, file, writer, lineCap)
-	}()
+	outputHash, printErr := printer.FormatAST(
+		&outBuf,
+		tree,
+		file,
+		printer.DefaultSettings(lineCap),
+		"printer panic",
+	)
 	stats.SnapshotMemory("after_format")
 
 	if printErr != nil {
 		ui.PrintError("Error formatting %s: %v", displayName, printErr)
-		if !check {
+		if !check && (!printer.DiffEnabled || !diffMode) {
 			_, _ = ui.Write(buffer)
 		}
 		return ExitCodeInternalError
 	}
 
-	outputHash := outHasher.Sum()
+	if printer.DiffEnabled && diffMode {
+		if outputHash != inputHash {
+			ts := printer.FormatDiffTimestamp(time.Now())
+			diffText := printer.UnifiedDiff(
+				string(buffer),
+				outBuf.String(),
+				printer.UnifiedDiffOptions{
+					FromFile: headerName,
+					FromDate: ts,
+					ToFile:   headerName,
+					ToDate:   ts,
+				},
+			)
+			ui.WriteDiff(diffText)
+			if !isCode && !quiet {
+				ui.WouldReformat(displayName)
+			}
+			if check {
+				return ExitCodeWouldReformat
+			}
+		}
+		return ExitCodeOK
+	}
+
 	if check {
 		if outputHash != inputHash {
 			if !isCode && !quiet {
