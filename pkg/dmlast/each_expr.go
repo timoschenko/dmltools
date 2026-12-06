@@ -4,12 +4,28 @@
 package dmlast
 
 // EachExpr represents `each Template in (In)`.
-type EachExpr struct {
-	Template *Ident
-	In       Expr
-	NodeSpan Span
+type EachExpr interface {
+	Expr
+	TemplateRef
+	In() Expr
+	eachExprNode()
 }
 
+type eachExpr struct {
+	template Ident
+	in       Expr
+	nodeSpan Span
+}
+
+func (*eachExpr) node()         {}
+func (*eachExpr) exprNode()     {}
+func (*eachExpr) eachExprNode() {}
+
+// Kind returns KindEachExpr.
+func (*eachExpr) Kind() NodeKind { return KindEachExpr }
+
 // Span returns the source span of the each expression.
-func (e *EachExpr) Span() Span { return e.NodeSpan }
-func (*EachExpr) exprNode()    {}
+func (e *eachExpr) Span() Span { return e.nodeSpan }
+
+func (e *eachExpr) Template() Ident { return e.template }
+func (e *eachExpr) In() Expr        { return e.in }

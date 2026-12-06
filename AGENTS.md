@@ -29,7 +29,7 @@
   4. Runs `go generate ./pkg/dmlex/...` (`stringer -type=TokenType` -> `pkg/dmlex/tokentype_string.go`).
 - **Generated vs. hand-written files in `pkg/dmlex/`**:
   - **Generated (never edit manually)**: `dml_parser_*.go`, `dml_lexer.go`, `dml_listener.go`, `dml_base_listener.go`, `tokentype_string.go`.
-  - **Hand-written (safe to edit)**: `file.go`, `porting.go`, `expression.go`, `cdecl.go`, `method.go`, `imports.go`, `synthetic_token.go`, `error_listener.go`, `version.go`, `doc.go`.
+  - **Hand-written (safe to edit)**: `doc.go`, `error_format.go`, `error_listener.go`, `file.go`, `imports.go`, `listener.go`, `porting.go`, `synthetic_token.go`, `version.go`.
 
 ## Architecture & Package Map
 

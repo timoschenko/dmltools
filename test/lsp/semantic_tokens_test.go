@@ -1073,3 +1073,39 @@ func TestSemanticTokensStratifiedExpressions(t *testing.T) {
 	lLogUndecl := lineOfText(t, content, "lg_undecl:")
 	assertToken(t, toks, lLogUndecl, "lg_undecl", "enumMember")
 }
+
+func TestSemanticTokensObjectSizeOffsetIdents(t *testing.T) {
+	dir := t.TempDir()
+	h := initSyncHarness(t, dir)
+	docURI := uri.File(filepath.Join(dir, "obj_exprs.dml"))
+
+	content := strings.Join([]string{
+		"dml 1.4;",
+		"constant REG_SZ = 4;",
+		"constant REG_OFF = 8;",
+		"bank b {",
+		"    register r size REG_SZ @ REG_OFF;",
+		"}",
+	}, "\n") + "\n"
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	openAndWait(t, ctx, h, docURI, content)
+
+	res, err := h.client.SemanticTokensFull(
+		ctx,
+		&protocol.SemanticTokensParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+		},
+	)
+	if err != nil {
+		t.Fatalf("SemanticTokensFull failed: %v", err)
+	}
+
+	toks := decodeSemanticTokens(t, res.Data, content)
+	regLine := lineOfText(t, content, "register r size REG_SZ @ REG_OFF;")
+	assertToken(t, toks, regLine, "r", "class", "definition")
+	assertToken(t, toks, regLine, "REG_SZ", "enumMember", "readonly")
+	assertToken(t, toks, regLine, "REG_OFF", "enumMember", "readonly")
+}

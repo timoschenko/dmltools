@@ -4,11 +4,25 @@
 package dmlast
 
 // NewExpr represents a `new Type` allocation expression.
-type NewExpr struct {
-	Type     TypeExpr
-	NodeSpan Span
+type NewExpr interface {
+	Expr
+	Typed
+	newExprNode()
 }
 
+type newExpr struct {
+	typ      TypeExpr
+	nodeSpan Span
+}
+
+func (*newExpr) node()        {}
+func (*newExpr) exprNode()    {}
+func (*newExpr) newExprNode() {}
+
+// Kind returns KindNewExpr.
+func (*newExpr) Kind() NodeKind { return KindNewExpr }
+
 // Span returns the source span of the new expression.
-func (n *NewExpr) Span() Span { return n.NodeSpan }
-func (*NewExpr) exprNode()    {}
+func (n *newExpr) Span() Span { return n.nodeSpan }
+
+func (n *newExpr) Type() TypeExpr { return n.typ }

@@ -4,10 +4,21 @@
 package dmlast
 
 // EmptyStmt represents an empty `;` statement.
-type EmptyStmt struct {
-	NodeSpan Span
+type EmptyStmt interface {
+	Stmt
+	emptyStmtNode()
 }
 
+type emptyStmt struct {
+	nodeSpan Span
+}
+
+func (*emptyStmt) node()          {}
+func (*emptyStmt) stmtNode()      {}
+func (*emptyStmt) emptyStmtNode() {}
+
+// Kind returns KindEmptyStmt.
+func (*emptyStmt) Kind() NodeKind { return KindEmptyStmt }
+
 // Span returns the source span of the empty statement.
-func (e *EmptyStmt) Span() Span { return e.NodeSpan }
-func (*EmptyStmt) stmtNode()    {}
+func (e *emptyStmt) Span() Span { return e.nodeSpan }

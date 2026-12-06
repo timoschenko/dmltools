@@ -4,10 +4,23 @@
 package dmlast
 
 // BadType represents an unparseable or unrecognized type expression.
-type BadType struct {
-	NodeSpan Span
+type BadType interface {
+	TypeExpr
+	BadNode
+	badTypeNode()
 }
 
+type badType struct {
+	nodeSpan Span
+}
+
+func (*badType) node()        {}
+func (*badType) typeNode()    {}
+func (*badType) badNode()     {}
+func (*badType) badTypeNode() {}
+
+// Kind returns KindBadType.
+func (*badType) Kind() NodeKind { return KindBadType }
+
 // Span returns the source span of the bad type.
-func (b *BadType) Span() Span { return b.NodeSpan }
-func (*BadType) typeNode()    {}
+func (b *badType) Span() Span { return b.nodeSpan }

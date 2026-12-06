@@ -6,4 +6,6 @@ package dmlast
 // Node is implemented by all DML AST nodes.
 type Node interface {
 	Span() Span
+	Kind() NodeKind
+	node()
 }

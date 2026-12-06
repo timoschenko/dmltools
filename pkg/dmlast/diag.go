@@ -77,8 +77,8 @@ func wrapDiagnostic(
 			symLen = len(info.Symbol())
 		}
 		d.span = Span{
-			Start: startOffset,
-			End:   min(len(src.Content()), startOffset+symLen),
+			start: startOffset,
+			end:   min(len(src.Content()), startOffset+symLen),
 		}
 	}
 	return d
@@ -107,68 +107,107 @@ func runeColToByteOffset(lineText string, runeCol int) int {
 
 // Error implements the error interface.
 func (d *Diagnostic) Error() string {
+	if d == nil {
+		return ""
+	}
 	return d.info.Error()
 }
 
 // String implements fmt.Stringer.
 func (d *Diagnostic) String() string {
+	if d == nil {
+		return ""
+	}
 	return d.info.String()
 }
 
 // Unwrap returns the underlying sentinel or recognition error.
 func (d *Diagnostic) Unwrap() error {
+	if d == nil {
+		return nil
+	}
 	return d.info.Unwrap()
 }
 
 // Code returns the diagnostic code string (e.g. "ESYNTAX", "EUNIMPL").
 func (d *Diagnostic) Code() string {
+	if d == nil {
+		return ""
+	}
 	return d.info.Code()
 }
 
 // Filename returns the diagnostic file path.
 func (d *Diagnostic) Filename() string {
+	if d == nil {
+		return ""
+	}
 	return d.info.Filename()
 }
 
 // Line returns the 1-based source line number.
 func (d *Diagnostic) Line() int {
+	if d == nil {
+		return 0
+	}
 	return d.info.Line()
 }
 
 // Column returns the 1-based rune column number.
 func (d *Diagnostic) Column() int {
+	if d == nil {
+		return 0
+	}
 	return d.info.Column()
 }
 
 // Length returns the token or diagnostic length in bytes/characters.
 func (d *Diagnostic) Length() int {
+	if d == nil {
+		return 0
+	}
 	return d.info.Length()
 }
 
 // Symbol returns the offending token text if available.
 func (d *Diagnostic) Symbol() string {
+	if d == nil {
+		return ""
+	}
 	return d.info.Symbol()
 }
 
 // Message returns the human-readable diagnostic message.
 func (d *Diagnostic) Message() string {
+	if d == nil {
+		return ""
+	}
 	return d.info.Message()
 }
 
 // Span returns the best-effort UTF-8 byte span of the diagnostic.
 func (d *Diagnostic) Span() Span {
+	if d == nil {
+		return InvalidSpan
+	}
 	return d.span
 }
 
 // IsWarning reports whether this diagnostic represents a non-fatal warning
 // (such as EUNIMPL for unsupported DML versions).
 func (d *Diagnostic) IsWarning() bool {
+	if d == nil {
+		return false
+	}
 	return errors.Is(d, EUNIMPL)
 }
 
 // UnsupportedVersion returns the unsupported DML version string if this
 // diagnostic is EUNIMPL, or "" otherwise.
 func (d *Diagnostic) UnsupportedVersion() string {
+	if d == nil {
+		return ""
+	}
 	if d.version != "" {
 		return d.version
 	}

@@ -117,19 +117,25 @@ func toProtoRange(src *dmlast.Source, sp dmlast.Span) protocol.Range {
 	}
 	r := src.UTF16Range(sp)
 	return protocol.Range{
-		Start: protocol.Position{Line: r.StartLine, Character: r.StartChar},
-		End:   protocol.Position{Line: r.EndLine, Character: r.EndChar},
+		Start: protocol.Position{
+			Line:      r.StartLine(),
+			Character: r.StartChar(),
+		},
+		End: protocol.Position{
+			Line:      r.EndLine(),
+			Character: r.EndChar(),
+		},
 	}
 }
 
-func identNames(ids []*dmlast.Ident) []string {
+func identNames(ids []dmlast.Ident) []string {
 	if len(ids) == 0 {
 		return nil
 	}
 	res := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if id != nil && id.Name != "" {
-			res = append(res, id.Name)
+		if id != nil && id.Name() != "" {
+			res = append(res, id.Name())
 		}
 	}
 	return res
@@ -210,54 +216,54 @@ func (c *symbolCollector) pushBlockScope(sp dmlast.Span) *Scope {
 
 func (c *symbolCollector) enter(node dmlast.Node) bool {
 	switch n := node.(type) {
-	case *dmlast.File:
+	case dmlast.File:
 		c.fileSymbols.GlobalScope.Range = toProtoRange(c.src, n.Span())
 		c.currentScope = c.fileSymbols.GlobalScope
 
-	case *dmlast.DeviceDecl:
-		if n.Name == nil || n.Name.Name == "" {
+	case dmlast.DeviceDecl:
+		if n.Name() == nil || n.Name().Name() == "" {
 			return false
 		}
 		sym := &Symbol{
-			Name:         n.Name.Name,
+			Name:         n.Name().Name(),
 			Kind:         SymbolKindObject,
 			URI:          c.fileSymbols.URI,
-			NameRange:    toProtoRange(c.src, n.Name.NodeSpan),
-			FullRange:    toProtoRange(c.src, n.NodeSpan),
+			NameRange:    toProtoRange(c.src, n.Name().Span()),
+			FullRange:    toProtoRange(c.src, n.Span()),
 			Children:     make(map[string]*Symbol),
 			Templates:    c.fileSymbols.DeviceTemplates,
 			IsDefinition: true,
 		}
 		c.fileSymbols.DeviceSymbol = sym
-		c.currentScope.Symbols[n.Name.Name] = sym
+		c.currentScope.Symbols[n.Name().Name()] = sym
 
-	case *dmlast.ImportDecl:
-		if n.Path != "" || n.RawPath != "" {
+	case dmlast.ImportDecl:
+		if n.Path() != "" || n.RawPath() != "" {
 			c.fileSymbols.Imports = append(
 				c.fileSymbols.Imports,
 				ImportInfo{
-					Path:  n.Path,
-					Range: toProtoRange(c.src, n.NodeSpan),
+					Path:  n.Path(),
+					Range: toProtoRange(c.src, n.Span()),
 				},
 			)
 		}
 
-	case *dmlast.TemplateDecl:
+	case dmlast.TemplateDecl:
 		name := ""
 		var nameRange protocol.Range
-		if n.Name != nil {
-			name = n.Name.Name
-			nameRange = toProtoRange(c.src, n.Name.NodeSpan)
+		if n.Name() != nil {
+			name = n.Name().Name()
+			nameRange = toProtoRange(c.src, n.Name().Span())
 		}
 		sym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindTemplate,
 			URI:          c.fileSymbols.URI,
 			NameRange:    nameRange,
-			FullRange:    toProtoRange(c.src, n.NodeSpan),
+			FullRange:    toProtoRange(c.src, n.Span()),
 			Parent:       c.currentObj,
 			Children:     make(map[string]*Symbol),
-			Templates:    identNames(n.Templates),
+			Templates:    identNames(n.Templates()),
 			IsDefinition: true,
 		}
 		if name != "" {
@@ -266,57 +272,57 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 				c.currentObj.Children[name] = sym
 			}
 		}
-		c.pushObjScope(sym, n.NodeSpan)
+		c.pushObjScope(sym, n.Span())
 
-	case *dmlast.InEachDecl:
+	case dmlast.InEachDecl:
 		sym := &Symbol{
 			Kind:      SymbolKindObject,
 			URI:       c.fileSymbols.URI,
-			FullRange: toProtoRange(c.src, n.NodeSpan),
+			FullRange: toProtoRange(c.src, n.Span()),
 			Parent:    c.parentObj(),
 			Children:  make(map[string]*Symbol),
-			Templates: identNames(n.Templates),
+			Templates: identNames(n.Templates()),
 		}
-		c.pushObjScope(sym, n.NodeSpan)
+		c.pushObjScope(sym, n.Span())
 
-	case *dmlast.ObjectDecl:
+	case dmlast.ObjectDecl:
 		name := ""
 		var nameRange protocol.Range
-		if n.Name != nil {
-			name = n.Name.Name
-			nameRange = toProtoRange(c.src, n.Name.NodeSpan)
+		if n.Name() != nil {
+			name = n.Name().Name()
+			nameRange = toProtoRange(c.src, n.Name().Span())
 		}
 		sym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindObject,
 			URI:          c.fileSymbols.URI,
 			NameRange:    nameRange,
-			FullRange:    toProtoRange(c.src, n.NodeSpan),
+			FullRange:    toProtoRange(c.src, n.Span()),
 			Parent:       c.parentObj(),
 			Children:     make(map[string]*Symbol),
-			Templates:    identNames(n.Templates),
+			Templates:    identNames(n.Templates()),
 			IsDefinition: true,
 		}
 		if name != "" {
 			c.currentScope.Symbols[name] = sym
 			c.attachToObjOrDevice(name, sym)
 		}
-		c.pushObjScope(sym, n.NodeSpan)
+		c.pushObjScope(sym, n.Span())
 
-	case *dmlast.IsTemplateDecl:
-		for _, id := range n.Templates {
-			if id == nil || id.Name == "" {
+	case dmlast.IsTemplateDecl:
+		for _, id := range n.Templates() {
+			if id == nil || id.Name() == "" {
 				continue
 			}
 			if c.currentObj != nil {
 				c.currentObj.Templates = append(
 					c.currentObj.Templates,
-					id.Name,
+					id.Name(),
 				)
 			} else {
 				c.fileSymbols.DeviceTemplates = append(
 					c.fileSymbols.DeviceTemplates,
-					id.Name,
+					id.Name(),
 				)
 				if c.fileSymbols.DeviceSymbol != nil {
 					c.fileSymbols.DeviceSymbol.Templates = c.fileSymbols.DeviceTemplates
@@ -324,114 +330,101 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 			}
 		}
 
-	case *dmlast.MethodDecl:
+	case dmlast.MethodDecl:
 		return c.enterMethod(n)
 
-	case *dmlast.VarDecl:
+	case dmlast.VarDecl:
 		c.enterVarDecl(n)
 
-	case *dmlast.HookDecl:
-		if n.Name == nil || n.Name.Name == "" {
+	case dmlast.HookDecl:
+		if n.Name() == nil || n.Name().Name() == "" {
 			return true
 		}
 		hookSym := &Symbol{
-			Name:      n.Name.Name,
+			Name:      n.Name().Name(),
 			Kind:      SymbolKindHook,
 			URI:       c.fileSymbols.URI,
-			NameRange: toProtoRange(c.src, n.Name.NodeSpan),
-			FullRange: toProtoRange(c.src, n.NodeSpan),
+			NameRange: toProtoRange(c.src, n.Name().Span()),
+			FullRange: toProtoRange(c.src, n.Span()),
 			Parent:    c.parentObj(),
 		}
-		c.currentScope.Symbols[n.Name.Name] = hookSym
-		c.attachToObjOrDevice(n.Name.Name, hookSym)
+		c.currentScope.Symbols[n.Name().Name()] = hookSym
+		c.attachToObjOrDevice(n.Name().Name(), hookSym)
 
-	case *dmlast.ParamDecl:
-		if n.Name == nil || n.Name.Name == "" {
+	case dmlast.ParamDecl:
+		if n.Name() == nil || n.Name().Name() == "" {
 			return true
 		}
 		paramSym := &Symbol{
-			Name:         n.Name.Name,
+			Name:         n.Name().Name(),
 			Kind:         SymbolKindParam,
 			URI:          c.fileSymbols.URI,
-			NameRange:    toProtoRange(c.src, n.Name.NodeSpan),
-			FullRange:    toProtoRange(c.src, n.NodeSpan),
+			NameRange:    toProtoRange(c.src, n.Name().Span()),
+			FullRange:    toProtoRange(c.src, n.Span()),
 			Parent:       c.parentObj(),
 			IsDefinition: n.IsDefinition(),
 		}
-		c.currentScope.Symbols[n.Name.Name] = paramSym
-		c.attachToObjOrDevice(n.Name.Name, paramSym)
+		c.currentScope.Symbols[n.Name().Name()] = paramSym
+		c.attachToObjOrDevice(n.Name().Name(), paramSym)
 
-	case *dmlast.ConstantDecl:
-		if n.Name == nil || n.Name.Name == "" {
+	case dmlast.ConstantDecl:
+		if n.Name() == nil || n.Name().Name() == "" {
 			return true
 		}
 		constSym := &Symbol{
-			Name:         n.Name.Name,
+			Name:         n.Name().Name(),
 			Kind:         SymbolKindConstant,
 			URI:          c.fileSymbols.URI,
-			NameRange:    toProtoRange(c.src, n.Name.NodeSpan),
-			FullRange:    toProtoRange(c.src, n.NodeSpan),
+			NameRange:    toProtoRange(c.src, n.Name().Span()),
+			FullRange:    toProtoRange(c.src, n.Span()),
 			Parent:       c.currentObj,
 			IsConst:      true,
 			IsDefinition: true,
 		}
-		c.currentScope.Symbols[n.Name.Name] = constSym
+		c.currentScope.Symbols[n.Name().Name()] = constSym
 		if c.currentObj != nil {
-			c.currentObj.Children[n.Name.Name] = constSym
+			c.currentObj.Children[n.Name().Name()] = constSym
 		}
 
-	case *dmlast.TypedefDecl:
+	case dmlast.TypedefDecl:
 		c.enterTypedef(n)
 
-	case *dmlast.ExternDecl:
+	case dmlast.ExternDecl:
 		c.enterExtern(n)
 
-	case *dmlast.LogGroupDecl:
-		if n.Name == nil || n.Name.Name == "" {
+	case dmlast.LogGroupDecl:
+		if n.Name() == nil || n.Name().Name() == "" {
 			return true
 		}
 		logSym := &Symbol{
-			Name:         n.Name.Name,
+			Name:         n.Name().Name(),
 			Kind:         SymbolKindLogGroup,
 			URI:          c.fileSymbols.URI,
-			NameRange:    toProtoRange(c.src, n.Name.NodeSpan),
-			FullRange:    toProtoRange(c.src, n.NodeSpan),
+			NameRange:    toProtoRange(c.src, n.Name().Span()),
+			FullRange:    toProtoRange(c.src, n.Span()),
 			IsDefinition: true,
 		}
-		c.currentScope.Symbols[n.Name.Name] = logSym
+		c.currentScope.Symbols[n.Name().Name()] = logSym
 
-	case *dmlast.StructType:
-		if c.currentScope != nil && n.HasBody && n.Tag != nil &&
-			n.Tag.Name != "" {
-			c.currentScope.Symbols[n.Tag.Name] = &Symbol{
-				Name:         n.Tag.Name,
+	case dmlast.TaggedType:
+		if c.currentScope != nil && n.HasBody() && n.Tag() != nil &&
+			n.Tag().Name() != "" {
+			c.currentScope.Symbols[n.Tag().Name()] = &Symbol{
+				Name:         n.Tag().Name(),
 				Kind:         SymbolKindStruct,
 				URI:          c.fileSymbols.URI,
-				NameRange:    toProtoRange(c.src, n.Tag.NodeSpan),
-				FullRange:    toProtoRange(c.src, n.NodeSpan),
+				NameRange:    toProtoRange(c.src, n.Tag().Span()),
+				FullRange:    toProtoRange(c.src, n.Span()),
 				IsDefinition: true,
 			}
 		}
 
-	case *dmlast.UnionType:
-		if c.currentScope != nil && n.HasBody && n.Tag != nil &&
-			n.Tag.Name != "" {
-			c.currentScope.Symbols[n.Tag.Name] = &Symbol{
-				Name:         n.Tag.Name,
-				Kind:         SymbolKindStruct,
-				URI:          c.fileSymbols.URI,
-				NameRange:    toProtoRange(c.src, n.Tag.NodeSpan),
-				FullRange:    toProtoRange(c.src, n.NodeSpan),
-				IsDefinition: true,
-			}
-		}
-
-	case *dmlast.ArrayDim:
-		if c.currentScope != nil && n.Index != nil &&
-			!n.Index.IsPlaceholder() && n.Index.Name != "" {
-			r := toProtoRange(c.src, n.Index.NodeSpan)
-			c.currentScope.Symbols[n.Index.Name] = &Symbol{
-				Name:         n.Index.Name,
+	case dmlast.ArrayDim:
+		if c.currentScope != nil && n.Index() != nil &&
+			!n.Index().IsPlaceholder() && n.Index().Name() != "" {
+			r := toProtoRange(c.src, n.Index().Span())
+			c.currentScope.Symbols[n.Index().Name()] = &Symbol{
+				Name:         n.Index().Name(),
 				Kind:         SymbolKindVariable,
 				URI:          c.fileSymbols.URI,
 				NameRange:    r,
@@ -441,53 +434,38 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 			}
 		}
 
-	case *dmlast.ForStmt:
+	case dmlast.ForStmt:
 		if c.currentScope != nil {
-			c.pushBlockScope(n.NodeSpan)
+			c.pushBlockScope(n.Span())
 		}
 
-	case *dmlast.ForeachStmt:
+	case dmlast.IterStmt:
 		if c.currentScope != nil {
-			scope := c.pushBlockScope(n.ScopeSpan)
-			if n.Var != nil && !n.Var.IsPlaceholder() && n.Var.Name != "" {
-				scope.Symbols[n.Var.Name] = &Symbol{
-					Name:         n.Var.Name,
+			scope := c.pushBlockScope(n.ScopeSpan())
+			if v := n.Var(); v != nil && !v.IsPlaceholder() &&
+				v.Name() != "" {
+				scope.Symbols[v.Name()] = &Symbol{
+					Name:         v.Name(),
 					Kind:         SymbolKindVariable,
 					URI:          c.fileSymbols.URI,
-					NameRange:    toProtoRange(c.src, n.Var.NodeSpan),
-					FullRange:    toProtoRange(c.src, n.NodeSpan),
+					NameRange:    toProtoRange(c.src, v.Span()),
+					FullRange:    toProtoRange(c.src, n.Span()),
 					Parent:       c.currentScope.Parent.Owner,
 					IsDefinition: true,
 				}
 			}
 		}
 
-	case *dmlast.SelectStmt:
-		if c.currentScope != nil {
-			scope := c.pushBlockScope(n.ScopeSpan)
-			if n.Var != nil && !n.Var.IsPlaceholder() && n.Var.Name != "" {
-				scope.Symbols[n.Var.Name] = &Symbol{
-					Name:         n.Var.Name,
-					Kind:         SymbolKindVariable,
-					URI:          c.fileSymbols.URI,
-					NameRange:    toProtoRange(c.src, n.Var.NodeSpan),
-					FullRange:    toProtoRange(c.src, n.NodeSpan),
-					Parent:       c.currentScope.Parent.Owner,
-					IsDefinition: true,
-				}
-			}
-		}
-
-	case *dmlast.AfterStmt:
-		if c.currentScope != nil && n.HasArrow {
-			scope := c.pushBlockScope(n.ScopeSpan)
-			for _, id := range n.HookArgs {
-				if id == nil || id.IsPlaceholder() || id.Name == "" {
+	case dmlast.AfterStmt:
+		if c.currentScope != nil && n.HasArrow() {
+			scope := c.pushBlockScope(n.ScopeSpan())
+			for _, id := range n.HookArgs() {
+				if id == nil || id.IsPlaceholder() || id.Name() == "" {
 					continue
 				}
-				r := toProtoRange(c.src, id.NodeSpan)
-				scope.Symbols[id.Name] = &Symbol{
-					Name:      id.Name,
+				r := toProtoRange(c.src, id.Span())
+				scope.Symbols[id.Name()] = &Symbol{
+					Name:      id.Name(),
 					Kind:      SymbolKindParameter,
 					URI:       c.fileSymbols.URI,
 					NameRange: r,
@@ -502,54 +480,54 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 
 func (c *symbolCollector) exit(node dmlast.Node) {
 	switch n := node.(type) {
-	case *dmlast.TemplateDecl, *dmlast.InEachDecl, *dmlast.ObjectDecl:
+	case dmlast.TemplateDecl, dmlast.InEachDecl, dmlast.ObjectDecl:
 		c.popScope()
 		c.popObj()
-	case *dmlast.MethodDecl:
-		if n.Body != nil {
+	case dmlast.MethodDecl:
+		if n.Body() != nil {
 			c.popScope()
 		}
-	case *dmlast.ForStmt, *dmlast.ForeachStmt, *dmlast.SelectStmt:
+	case dmlast.ForStmt, dmlast.IterStmt:
 		c.popScope()
-	case *dmlast.AfterStmt:
-		if n.HasArrow {
+	case dmlast.AfterStmt:
+		if n.HasArrow() {
 			c.popScope()
 		}
 	}
 }
 
-func (c *symbolCollector) enterMethod(n *dmlast.MethodDecl) bool {
-	if n.Body == nil {
-		if n.Name == nil || n.Name.Name == "" {
+func (c *symbolCollector) enterMethod(n dmlast.MethodDecl) bool {
+	if n.Body() == nil {
+		if n.Name() == nil || n.Name().Name() == "" {
 			return false
 		}
 		sym := &Symbol{
-			Name:       n.Name.Name,
+			Name:       n.Name().Name(),
 			Kind:       SymbolKindMethod,
 			URI:        c.fileSymbols.URI,
-			NameRange:  toProtoRange(c.src, n.Name.NodeSpan),
-			FullRange:  toProtoRange(c.src, n.NodeSpan),
+			NameRange:  toProtoRange(c.src, n.Name().Span()),
+			FullRange:  toProtoRange(c.src, n.Span()),
 			Parent:     c.parentObj(),
 			Children:   make(map[string]*Symbol),
-			IsAbstract: n.Qualifiers.Shared,
+			IsAbstract: n.Qualifiers().IsShared(),
 		}
-		c.currentScope.Symbols[n.Name.Name] = sym
-		c.attachToObjOrDevice(n.Name.Name, sym)
+		c.currentScope.Symbols[n.Name().Name()] = sym
+		c.attachToObjOrDevice(n.Name().Name(), sym)
 		return false
 	}
 
 	name := ""
 	var nameRange protocol.Range
-	if n.Name != nil {
-		name = n.Name.Name
-		nameRange = toProtoRange(c.src, n.Name.NodeSpan)
+	if n.Name() != nil {
+		name = n.Name().Name()
+		nameRange = toProtoRange(c.src, n.Name().Span())
 	}
 	sym := &Symbol{
 		Name:         name,
 		Kind:         SymbolKindMethod,
 		URI:          c.fileSymbols.URI,
 		NameRange:    nameRange,
-		FullRange:    toProtoRange(c.src, n.NodeSpan),
+		FullRange:    toProtoRange(c.src, n.Span()),
 		Parent:       c.parentObj(),
 		Children:     make(map[string]*Symbol),
 		IsDefinition: true,
@@ -564,31 +542,31 @@ func (c *symbolCollector) enterMethod(n *dmlast.MethodDecl) bool {
 		Owner:   sym,
 		Parent:  c.currentScope,
 		Symbols: make(map[string]*Symbol),
-		Range:   toProtoRange(c.src, n.NodeSpan),
+		Range:   toProtoRange(c.src, n.Span()),
 	}
-	registerParamVar := func(pv *dmlast.ParamVar, fullSpan dmlast.Span) {
-		if pv == nil || pv.Name == nil || pv.Name.IsPlaceholder() ||
-			pv.Name.Name == "" {
+	registerParamVar := func(pv dmlast.ParamVar, fullSpan dmlast.Span) {
+		if pv == nil || pv.Name() == nil || pv.Name().IsPlaceholder() ||
+			pv.Name().Name() == "" {
 			return
 		}
-		scope.Symbols[pv.Name.Name] = &Symbol{
-			Name:      pv.Name.Name,
+		scope.Symbols[pv.Name().Name()] = &Symbol{
+			Name:      pv.Name().Name(),
 			Kind:      SymbolKindParameter,
 			URI:       c.fileSymbols.URI,
-			NameRange: toProtoRange(c.src, pv.Name.NodeSpan),
+			NameRange: toProtoRange(c.src, pv.Name().Span()),
 			FullRange: toProtoRange(c.src, fullSpan),
 			Parent:    sym,
-			IsConst:   pv.IsConst,
+			IsConst:   pv.IsConst(),
 		}
 	}
-	for _, outParam := range n.Results {
+	for _, outParam := range n.Results() {
 		if outParam != nil {
-			registerParamVar(outParam, outParam.NodeSpan)
+			registerParamVar(outParam, outParam.Span())
 		}
 	}
-	for _, inParam := range n.Params {
+	for _, inParam := range n.Params() {
 		if inParam != nil {
-			registerParamVar(inParam, inParam.NodeSpan)
+			registerParamVar(inParam, inParam.Span())
 		}
 	}
 
@@ -598,13 +576,13 @@ func (c *symbolCollector) enterMethod(n *dmlast.MethodDecl) bool {
 	return true
 }
 
-func (c *symbolCollector) enterVarDecl(n *dmlast.VarDecl) {
+func (c *symbolCollector) enterVarDecl(n dmlast.VarDecl) {
 	if c.currentScope == nil {
 		return
 	}
 	kind := SymbolKindVariable
 	isStatic := false
-	switch n.Storage {
+	switch n.Storage() {
 	case dmlast.StorageSession:
 		kind = SymbolKindSession
 		isStatic = true
@@ -620,82 +598,84 @@ func (c *symbolCollector) enterVarDecl(n *dmlast.VarDecl) {
 	parent := c.currentScope.Owner
 	attachToObj := false
 	if inObjectOrGlobal &&
-		(n.Storage == dmlast.StorageSession ||
-			n.Storage == dmlast.StorageSaved) {
+		(n.Storage() == dmlast.StorageSession ||
+			n.Storage() == dmlast.StorageSaved) {
 		parent = c.parentObj()
 		attachToObj = true
 	}
 
-	fullRange := toProtoRange(c.src, n.NodeSpan)
-	isDef := n.Init != nil
-	for _, fv := range n.Vars {
-		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() ||
-			fv.Name.Name == "" {
+	fullRange := toProtoRange(c.src, n.Span())
+	isDef := n.Init() != nil
+	for _, fv := range n.Vars() {
+		if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() ||
+			fv.Name().Name() == "" {
 			continue
 		}
 		sym := &Symbol{
-			Name:         fv.Name.Name,
+			Name:         fv.Name().Name(),
 			Kind:         kind,
 			URI:          c.fileSymbols.URI,
-			NameRange:    toProtoRange(c.src, fv.Name.NodeSpan),
+			NameRange:    toProtoRange(c.src, fv.Name().Span()),
 			FullRange:    fullRange,
 			Parent:       parent,
-			IsConst:      fv.IsConst,
+			IsConst:      fv.IsConst(),
 			IsStatic:     isStatic,
-			IsFunc:       fv.IsFunc,
+			IsFunc:       fv.IsFunc(),
 			IsDefinition: isDef,
 		}
-		c.currentScope.Symbols[fv.Name.Name] = sym
+		c.currentScope.Symbols[fv.Name().Name()] = sym
 		if attachToObj {
-			c.attachToObjOrDevice(fv.Name.Name, sym)
+			c.attachToObjOrDevice(fv.Name().Name(), sym)
 		}
 	}
 }
 
-func (c *symbolCollector) enterTypedef(n *dmlast.TypedefDecl) {
-	if n.Var == nil || n.Var.Name == nil || n.Var.Name.Name == "" {
+func (c *symbolCollector) enterTypedef(n dmlast.TypedefDecl) {
+	fv := n.Var()
+	if fv == nil || fv.Name() == nil || fv.Name().Name() == "" {
 		return
 	}
 	kind := SymbolKindTypedef
-	if dmlast.IsCompositeType(n.Var.Type) {
+	if dmlast.IsCompositeType(fv.Type()) {
 		kind = SymbolKindStruct
 	}
-	c.currentScope.Symbols[n.Var.Name.Name] = &Symbol{
-		Name:         n.Var.Name.Name,
+	c.currentScope.Symbols[fv.Name().Name()] = &Symbol{
+		Name:         fv.Name().Name(),
 		Kind:         kind,
 		URI:          c.fileSymbols.URI,
-		NameRange:    toProtoRange(c.src, n.Var.Name.NodeSpan),
-		FullRange:    toProtoRange(c.src, n.NodeSpan),
-		IsConst:      n.Var.IsConst,
-		IsFunc:       n.Var.IsFunc,
+		NameRange:    toProtoRange(c.src, fv.Name().Span()),
+		FullRange:    toProtoRange(c.src, n.Span()),
+		IsConst:      fv.IsConst(),
+		IsFunc:       fv.IsFunc(),
 		IsDefinition: true,
 	}
 }
 
-func (c *symbolCollector) enterExtern(n *dmlast.ExternDecl) {
-	if n.Var == nil || n.Var.Name == nil || n.Var.Name.Name == "" {
+func (c *symbolCollector) enterExtern(n dmlast.ExternDecl) {
+	fv := n.Var()
+	if fv == nil || fv.Name() == nil || fv.Name().Name() == "" {
 		return
 	}
 	kind := SymbolKindExtern
-	if n.IsTypedef {
+	if n.IsTypedef() {
 		kind = SymbolKindTypedef
-		if dmlast.IsCompositeType(n.Var.Type) {
+		if dmlast.IsCompositeType(fv.Type()) {
 			kind = SymbolKindStruct
 		}
 	}
-	c.currentScope.Symbols[n.Var.Name.Name] = &Symbol{
-		Name:      n.Var.Name.Name,
+	c.currentScope.Symbols[fv.Name().Name()] = &Symbol{
+		Name:      fv.Name().Name(),
 		Kind:      kind,
 		URI:       c.fileSymbols.URI,
-		NameRange: toProtoRange(c.src, n.Var.Name.NodeSpan),
-		FullRange: toProtoRange(c.src, n.NodeSpan),
-		IsConst:   n.Var.IsConst,
-		IsFunc:    n.Var.IsFunc,
+		NameRange: toProtoRange(c.src, fv.Name().Span()),
+		FullRange: toProtoRange(c.src, n.Span()),
+		IsConst:   fv.IsConst(),
+		IsFunc:    fv.IsFunc(),
 	}
 }
 
 // ExtractFileSymbols builds the symbol hierarchy and scopes from a parsed AST.
-func ExtractFileSymbols(docURI uri.URI, file *dmlast.File) *FileSymbols {
+func ExtractFileSymbols(docURI uri.URI, file dmlast.File) *FileSymbols {
 	fs := &FileSymbols{
 		URI: docURI,
 		GlobalScope: &Scope{
@@ -711,7 +691,7 @@ func ExtractFileSymbols(docURI uri.URI, file *dmlast.File) *FileSymbols {
 		return fs
 	}
 	collector := &symbolCollector{
-		src:          file.Source,
+		src:          file.Source(),
 		fileSymbols:  fs,
 		currentScope: fs.GlobalScope,
 	}

@@ -9,13 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	lex "github.com/timoschenko/dmltools/pkg/dmlex"
-
-	"github.com/antlr4-go/antlr/v4"
+	"github.com/timoschenko/dmltools/pkg/dmlast"
 )
 
 const CODE_ALL_METHODS_METHODS_COUNT = 32
-const CODE_ALL_LINENO = 16
 const CODE_ALL_METHODS = `
 //     method commented_m     ()                                                                                                      { }
 /*     method commentedi_m    ()                                                                                                      { } */
@@ -59,31 +56,75 @@ template tmpl {
 }
 `
 
+func collectMethods(
+	t *testing.T,
+	code string,
+	filename string,
+) map[string]dmlast.MethodDecl {
+	t.Helper()
+
+	f := dmlast.ParseString(filename, code, dmlast.ParseFull)
+	if f.HasSyntaxErrors() {
+		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics())
+	}
+	methods := make(map[string]dmlast.MethodDecl)
+	for m := range dmlast.Preorder[dmlast.MethodDecl](dmlast.NewInspector(f)) {
+		if m.Name() == nil {
+			continue
+		}
+		if _, exists := methods[m.Name().Name()]; exists {
+			t.Errorf("Method '%s' already defined", m.Name().Name())
+		} else {
+			methods[m.Name().Name()] = m
+		}
+	}
+	return methods
+}
+
+func assertAllMethodsCount(
+	t *testing.T,
+	expected int,
+	label string,
+	pred func(dmlast.MethodDecl) bool,
+) {
+	t.Helper()
+
+	_, filename, _, _ := runtime.Caller(1)
+	methods := collectMethods(t, CODE_ALL_METHODS, filename)
+	found := 0
+	for _, m := range methods {
+		if pred(m) {
+			found++
+		}
+	}
+	if found != expected {
+		t.Errorf("Found %d '%s' tags but expected %d", found, label, expected)
+	}
+}
+
 func TestSimpleMethod(t *testing.T) {
 	t.Parallel()
 
 	const EXPECTED_METHOD_NAME = "fancyname"
-	_, filename, linenoOffset, _ := runtime.Caller(0)
+	_, filename, _, _ := runtime.Caller(0)
 	const CODE = `dml 1.4;
 
 	// A simple method
 	method fancyname() {
 	}`
 
-	tree := ParseDmlText(t, CODE, filename, linenoOffset+1)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-	methods_count := len(v.Methods)
-	if methods_count != 1 {
-		if methods_count == 0 {
+	methods := collectMethods(t, CODE, filename)
+	methodsCount := len(methods)
+	if methodsCount != 1 {
+		if methodsCount == 0 {
 			fmt.Println("No methods were found.")
 		} else {
-			for name := range v.Methods {
+			for name := range methods {
 				t.Fatalf("Too many methods: '%s'", name)
 			}
 		}
 	} else {
-		for name := range v.Methods {
+		for name := range methods {
 			if name != EXPECTED_METHOD_NAME {
 				t.Fatalf(
 					"Method '%s' is unexpected, need '%s'",
@@ -99,144 +140,73 @@ func TestAllMethodsSimple(t *testing.T) {
 	t.Parallel()
 
 	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-	methods_count := len(v.Methods)
-	if methods_count != CODE_ALL_METHODS_METHODS_COUNT {
-		if methods_count == 0 {
+	methods := collectMethods(t, CODE_ALL_METHODS, filename)
+	methodsCount := len(methods)
+	if methodsCount != CODE_ALL_METHODS_METHODS_COUNT {
+		if methodsCount == 0 {
 			fmt.Println("No methods were found.")
 		} else {
 			t.Fatalf(
 				"Too many methods %d, but expected %d",
-				methods_count,
+				methodsCount,
 				CODE_ALL_METHODS_METHODS_COUNT,
 			)
-			for name := range v.Methods {
-				t.Fatalf("Too many methods: '%s'", name)
-			}
 		}
 	}
 }
 
 func TestAllMethodsCheckThrows(t *testing.T) {
 	t.Parallel()
-
-	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-
-	const EXPECTED = 5
-	found := 0
-	for _, m := range v.Methods {
-		if lex.MethodThrows(m) {
-			found++
-		}
-	}
-	if found != EXPECTED {
-		t.Errorf("Found %d 'throws' tags but expected %d", found, EXPECTED)
-	}
+	assertAllMethodsCount(t, 5, "throws", func(m dmlast.MethodDecl) bool {
+		return m.Throws()
+	})
 }
 
 func TestAllMethodsCheckDefault(t *testing.T) {
 	t.Parallel()
-
-	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-
-	const EXPECTED = 4
-	found := 0
-	for _, m := range v.Methods {
-		if lex.MethodDefault(m) {
-			found++
-		}
-	}
-	if found != EXPECTED {
-		t.Errorf("Found %d 'throws' tags but expected %d", found, EXPECTED)
-	}
+	assertAllMethodsCount(t, 4, "default", func(m dmlast.MethodDecl) bool {
+		return m.IsDefault()
+	})
 }
 
 func TestAllMethodsCheckShared(t *testing.T) {
 	t.Parallel()
-
-	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-
-	const EXPECTED = 3 + 1
-	found := 0
-	for _, m := range v.Methods {
-		if lex.MethodIsShared(m) {
-			found++
-		}
-	}
-	if found != EXPECTED {
-		t.Errorf("Found %d 'throws' tags but expected %d", found, EXPECTED)
-	}
+	assertAllMethodsCount(t, 3+1, "shared", func(m dmlast.MethodDecl) bool {
+		return m.Qualifiers().IsShared()
+	})
 }
 
 func TestAllMethodsCheckIndependent(t *testing.T) {
 	t.Parallel()
-
-	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-
-	const EXPECTED = 3 + 3
-	found := 0
-	for _, m := range v.Methods {
-		if lex.MethodIsIndependent(m) {
-			found++
-		}
-	}
-	if found != EXPECTED {
-		t.Errorf("Found %d 'throws' tags but expected %d", found, EXPECTED)
-	}
+	assertAllMethodsCount(
+		t,
+		3+3,
+		"independent",
+		func(m dmlast.MethodDecl) bool {
+			return m.Qualifiers().IsIndependent()
+		},
+	)
 }
 
 func TestAllMethodsCheckStartup(t *testing.T) {
 	t.Parallel()
-
-	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-
-	const EXPECTED = 2 + 2
-	found := 0
-	for _, m := range v.Methods {
-		if lex.MethodIsStartup(m) {
-			found++
-		}
-	}
-	if found != EXPECTED {
-		t.Errorf("Found %d 'throws' tags but expected %d", found, EXPECTED)
-	}
+	assertAllMethodsCount(t, 2+2, "startup", func(m dmlast.MethodDecl) bool {
+		return m.Qualifiers().IsStartup()
+	})
 }
 
 func TestAllMethodsCheckMemoized(t *testing.T) {
 	t.Parallel()
+	assertAllMethodsCount(t, 2, "memoized", func(m dmlast.MethodDecl) bool {
+		return m.Qualifiers().IsMemoized()
+	})
+}
 
-	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
-
-	const EXPECTED = 2
-	found := 0
-	for _, m := range v.Methods {
-		if lex.MethodIsMemoized(m) {
-			found++
-		}
-	}
-	if found != EXPECTED {
-		t.Errorf("Found %d 'throws' tags but expected %d", found, EXPECTED)
-	}
+func TestAllMethodsCheckInline(t *testing.T) {
+	t.Parallel()
+	assertAllMethodsCount(t, 4, "inline", func(m dmlast.MethodDecl) bool {
+		return m.Qualifiers().IsInline()
+	})
 }
 
 func buildLookupMap(list []string) map[string]struct{} {
@@ -267,36 +237,33 @@ func TestAllMethodsRetuns(t *testing.T) {
 	}
 
 	_, filename, _, _ := runtime.Caller(0)
-	tree := ParseDmlText(t, CODE_ALL_METHODS, filename, CODE_ALL_LINENO)
-	v := NewMethodCollector(t)
-	antlr.ParseTreeWalkerDefault.Walk(v, tree)
+	methods := collectMethods(t, CODE_ALL_METHODS, filename)
 
-	for methodName, m := range v.Methods {
-		expect_rets := 0
+	for methodName, m := range methods {
+		expectRets := 0
 		if strings.Contains(methodName, "_1r") {
-			expect_rets = 1
+			expectRets = 1
 		} else if strings.Contains(methodName, "_2r") {
-			expect_rets = 2
+			expectRets = 2
 		} else if strings.Contains(methodName, "_3r") {
-			expect_rets = 3
+			expectRets = 3
 		}
-		outputs := lex.MethodReturns(m)
-		if outputs == nil {
-			if expect_rets != 0 {
+		if len(m.Results()) == 0 {
+			if expectRets != 0 {
 				t.Errorf(
 					"Method '%s' has zero returns but expects %d",
 					methodName,
-					expect_rets,
+					expectRets,
 				)
 			}
 			continue
 		}
-		if len(outputs) != expect_rets {
+		if len(m.Results()) != expectRets {
 			t.Errorf(
 				"Method '%s' has %d returns but expects %d",
 				methodName,
-				len(outputs),
-				expect_rets,
+				len(m.Results()),
+				expectRets,
 			)
 		}
 		expectedOutputs, ok := EXPECTED_OUTPUTS[methodName]
@@ -305,8 +272,8 @@ func TestAllMethodsRetuns(t *testing.T) {
 			continue
 		}
 		lookupMap := buildLookupMap(expectedOutputs)
-		for i, output := range outputs {
-			name := lex.CdeclTypeName(output)
+		for i, res := range m.Results() {
+			name := dmlast.FormatType(res.Type())
 			if _, ok := lookupMap[name]; !ok {
 				t.Errorf(
 					"Method '%s' return '%s' but expected '%s'",

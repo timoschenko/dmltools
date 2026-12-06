@@ -4,12 +4,28 @@
 package dmlast
 
 // CastExpr represents a `cast(X, Type)` expression.
-type CastExpr struct {
-	X        Expr
-	Type     TypeExpr
-	NodeSpan Span
+type CastExpr interface {
+	Expr
+	Typed
+	X() Expr
+	castExprNode()
 }
 
+type castExpr struct {
+	x        Expr
+	typ      TypeExpr
+	nodeSpan Span
+}
+
+func (*castExpr) node()         {}
+func (*castExpr) exprNode()     {}
+func (*castExpr) castExprNode() {}
+
+// Kind returns KindCastExpr.
+func (*castExpr) Kind() NodeKind { return KindCastExpr }
+
 // Span returns the source span of the cast expression.
-func (c *CastExpr) Span() Span { return c.NodeSpan }
-func (*CastExpr) exprNode()    {}
+func (c *castExpr) Span() Span { return c.nodeSpan }
+
+func (c *castExpr) X() Expr        { return c.x }
+func (c *castExpr) Type() TypeExpr { return c.typ }

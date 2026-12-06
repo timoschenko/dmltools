@@ -200,13 +200,13 @@ func parseAndExtractTags(
 			))
 		}
 		return fileResult{path: path, warnings: warnings, hasErr: hasErr}
-	} else if len(file.Diagnostics) > 0 || file.HasSyntaxErrors {
+	} else if len(file.Diagnostics()) > 0 || file.HasSyntaxErrors() {
 		hasErr = true
 		if !cfg.Quiet && cfg.Verbose {
 			warnings = append(warnings, fmt.Sprintf(
 				"dmltag: warning: %s has %d syntax error(s)\n",
 				path,
-				len(file.Diagnostics),
+				len(file.Diagnostics()),
 			))
 		}
 	}

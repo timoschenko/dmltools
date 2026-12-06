@@ -136,43 +136,45 @@ func ComputeSemanticTokensRange(
 	}, nil
 }
 
-func buildSemanticSpans(file *dmlast.File, syms *FileSymbols) []semanticSpan {
-	if file == nil || len(file.Tokens) == 0 {
+func buildSemanticSpans(file dmlast.File, syms *FileSymbols) []semanticSpan {
+	if file == nil || len(file.Tokens()) == 0 {
 		return nil
 	}
 
-	classes := make([]tokenClass, len(file.Tokens))
-	for i := range file.Tokens {
-		classes[i] = classifyLexerToken(&file.Tokens[i])
+	tokens := file.Tokens()
+	classes := make([]tokenClass, len(tokens))
+	for i := range tokens {
+		classes[i] = classifyLexerToken(&tokens[i])
 	}
 
+	src := file.Source()
 	if !file.IsDML12() {
 		collector := &semanticTokenCollector{
-			src:     file.Source,
-			tokens:  file.Tokens,
+			src:     src,
+			tokens:  tokens,
 			classes: classes,
 			syms:    syms,
 		}
 		dmlast.WalkFunc(file, collector.enter, collector.exit)
 	}
 
-	spans := make([]semanticSpan, 0, len(file.Tokens))
-	for i := range file.Tokens {
+	spans := make([]semanticSpan, 0, len(tokens))
+	for i := range tokens {
 		cls := classes[i]
 		if !cls.active {
 			continue
 		}
-		spans = appendTokenSpans(spans, file.Source, &file.Tokens[i], cls)
+		spans = appendTokenSpans(spans, src, &tokens[i], cls)
 	}
 	return spans
 }
 
 func classifyLexerToken(tok *dmlast.Token) tokenClass {
-	if tok == nil || tok.Kind <= dmlast.TokenEOF {
+	if tok == nil || tok.Kind() <= dmlast.TokenEOF {
 		return tokenClass{}
 	}
 
-	switch tok.Kind {
+	switch tok.Kind() {
 	case dmlast.TokenWhitespace,
 		dmlast.TokenCCodeBlock,
 		dmlast.TokenUnderscore,
@@ -203,15 +205,16 @@ func classifyLexerToken(tok *dmlast.Token) tokenClass {
 
 	case dmlast.TokenIdentifier:
 		switch {
-		case tok.Text == "true" || tok.Text == "false" || tok.Text == "NULL":
+		case tok.Text() == "true" || tok.Text() == "false" ||
+			tok.Text() == "NULL":
 			return tokenClass{tokenType: semTokKeyword, active: true}
-		case tok.Text == "parent" || tok.Text == "dev":
+		case tok.Text() == "parent" || tok.Text() == "dev":
 			return tokenClass{
 				tokenType: semTokVariable,
 				modifiers: semModDefaultLibrary,
 				active:    true,
 			}
-		case dmlast.IsBuiltinTypeName(tok.Text):
+		case dmlast.IsBuiltinTypeName(tok.Text()):
 			return tokenClass{
 				tokenType: semTokType,
 				modifiers: semModDefaultLibrary,
@@ -223,19 +226,19 @@ func classifyLexerToken(tok *dmlast.Token) tokenClass {
 	}
 
 	switch {
-	case tok.Kind.IsNumber():
+	case tok.Kind().IsNumber():
 		return tokenClass{tokenType: semTokNumber, active: true}
-	case tok.Kind.IsModifier():
+	case tok.Kind().IsModifier():
 		return tokenClass{tokenType: semTokModifier, active: true}
-	case tok.Kind.IsBuiltinType():
+	case tok.Kind().IsBuiltinType():
 		return tokenClass{
 			tokenType: semTokType,
 			modifiers: semModDefaultLibrary,
 			active:    true,
 		}
-	case tok.Kind.IsKeyword():
+	case tok.Kind().IsKeyword():
 		return tokenClass{tokenType: semTokKeyword, active: true}
-	case tok.Kind.IsOperator():
+	case tok.Kind().IsOperator():
 		return tokenClass{tokenType: semTokOperator, active: true}
 	default:
 		return tokenClass{}
@@ -248,15 +251,15 @@ func appendTokenSpans(
 	tok *dmlast.Token,
 	cls tokenClass,
 ) []semanticSpan {
-	if tok.Line <= 0 || !tok.Span.IsValid() || tok.Text == "" {
+	if tok.Line() <= 0 || !tok.Span().IsValid() || tok.Text() == "" {
 		return spans
 	}
 
-	baseLine, firstCol := src.UTF16Pos(tok.Span.Start)
+	baseLine, firstCol := src.UTF16Pos(tok.Span().Start())
 	isComment := cls.tokenType == semTokComment
 
-	if !strings.Contains(tok.Text, "\n") {
-		seg := strings.TrimRight(tok.Text, "\r")
+	if !strings.Contains(tok.Text(), "\n") {
+		seg := strings.TrimRight(tok.Text(), "\r")
 		if isComment {
 			seg = strings.TrimRight(seg, " \t")
 		}
@@ -272,7 +275,7 @@ func appendTokenSpans(
 		return spans
 	}
 
-	lines := strings.Split(tok.Text, "\n")
+	lines := strings.Split(tok.Text(), "\n")
 	for i, rawLine := range lines {
 		seg := strings.TrimRight(rawLine, "\r")
 		if isComment {
@@ -391,14 +394,14 @@ func (c *semanticTokenCollector) setTokenClass(
 }
 
 func (c *semanticTokenCollector) setIdentClass(
-	id *dmlast.Ident,
+	id dmlast.Ident,
 	tokenType uint32,
 	modifiers uint32,
 ) {
 	if id == nil {
 		return
 	}
-	c.setTokenClass(id.TokIdx, tokenType, modifiers)
+	c.setTokenClass(id.TokIdx(), tokenType, modifiers)
 }
 
 func (c *semanticTokenCollector) clearToken(tokIdx int) {
@@ -417,23 +420,23 @@ func (c *semanticTokenCollector) isActiveToken(tokIdx int) bool {
 
 func (c *semanticTokenCollector) isIdentifierToken(tokIdx int) bool {
 	tok := c.tokenAt(tokIdx)
-	return tok != nil && tok.Kind == dmlast.TokenIdentifier
+	return tok != nil && tok.Kind() == dmlast.TokenIdentifier
 }
 
 func (c *semanticTokenCollector) posForSpan(sp dmlast.Span) protocol.Position {
 	if c.src == nil || !sp.IsValid() {
 		return protocol.Position{}
 	}
-	line0, char0 := c.src.UTF16Pos(sp.Start)
+	line0, char0 := c.src.UTF16Pos(sp.Start())
 	return protocol.Position{Line: line0, Character: char0}
 }
 
 func (c *semanticTokenCollector) enter(node dmlast.Node) bool {
-	if id, ok := node.(*dmlast.Ident); ok {
-		if tok := c.tokenAt(id.TokIdx); tok != nil {
-			if tok.Kind != dmlast.TokenIdentifier ||
-				dmlast.IsBuiltinTypeName(tok.Text) {
-				c.clearToken(id.TokIdx)
+	if id, ok := node.(dmlast.Ident); ok {
+		if tok := c.tokenAt(id.TokIdx()); tok != nil {
+			if tok.Kind() != dmlast.TokenIdentifier ||
+				dmlast.IsBuiltinTypeName(tok.Text()) {
+				c.clearToken(id.TokIdx())
 			}
 		}
 	}
@@ -454,221 +457,194 @@ func (c *semanticTokenCollector) exit(node dmlast.Node) {
 	}
 	parent := c.parentNode()
 
+	if templ, ok := node.(dmlast.Templated); ok {
+		c.classifyTemplateRefs(templ.Templates())
+	}
+	if fpl, ok := node.(dmlast.FieldParamList); ok {
+		c.classifyTypedBindings(fpl.Params(), semTokParameter)
+	}
+	if tt, ok := node.(dmlast.TaggedType); ok && tt.Tag() != nil {
+		var mods uint32
+		if tt.HasBody() {
+			mods = semModDefinition
+		}
+		c.setIdentClass(tt.Tag(), semTokStruct, mods)
+	}
+	if ct, ok := node.(dmlast.CompositeType); ok {
+		c.classifyTypedBindings(ct.Fields(), semTokProperty)
+	}
+
 	switch n := node.(type) {
-	case *dmlast.ProvisionalDecl:
-		for _, id := range n.Features {
+	case dmlast.ProvisionalDecl:
+		for _, id := range n.Features() {
 			c.setIdentClass(id, semTokProperty, 0)
 		}
-	case *dmlast.DeviceDecl:
-		c.setIdentClass(n.Name, semTokClass, semModDefinition)
-	case *dmlast.BitorderDecl:
-		c.setTokenClass(n.EndianTokIdx, semTokKeyword, 0)
-	case *dmlast.TemplateDecl:
-		c.setIdentClass(n.Name, semTokInterface, semModDefinition)
-		c.classifyTemplateRefs(n.Templates)
-	case *dmlast.ObjectDecl:
-		c.setIdentClass(n.Name, semTokClass, semModDefinition)
-		c.classifyTemplateRefs(n.Templates)
-	case *dmlast.IsTemplateDecl:
-		c.classifyTemplateRefs(n.Templates)
-	case *dmlast.InEachDecl:
-		c.classifyTemplateRefs(n.Templates)
-	case *dmlast.ParamDecl:
-		if n.Name != nil {
+	case dmlast.DeviceDecl:
+		c.setIdentClass(n.Name(), semTokClass, semModDefinition)
+	case dmlast.BitorderDecl:
+		c.setTokenClass(n.EndianTokIdx(), semTokKeyword, 0)
+	case dmlast.TemplateDecl:
+		c.setIdentClass(n.Name(), semTokInterface, semModDefinition)
+	case dmlast.ObjectDecl:
+		c.setIdentClass(n.Name(), semTokClass, semModDefinition)
+	case dmlast.ParamDecl:
+		if n.Name() != nil {
 			mods := semModDeclaration
 			if n.IsDefinition() {
 				mods = semModDefinition
 			}
-			c.setIdentClass(n.Name, semTokProperty, mods)
+			c.setIdentClass(n.Name(), semTokProperty, mods)
 		}
-	case *dmlast.MethodDecl:
+	case dmlast.MethodDecl:
 		c.classifyMethod(n)
-	case *dmlast.VarDecl:
+	case dmlast.VarDecl:
 		c.classifyVarDecl(n)
-	case *dmlast.ConstantDecl:
+	case dmlast.ConstantDecl:
 		c.setIdentClass(
-			n.Name,
+			n.Name(),
 			semTokEnumMember,
 			semModDefinition|semModReadonly,
 		)
-	case *dmlast.LogGroupDecl:
-		c.setIdentClass(n.Name, semTokEnumMember, semModDefinition)
-	case *dmlast.TypedefDecl:
-		if n.Var != nil && n.Var.Name != nil && !n.Var.Name.IsPlaceholder() {
+	case dmlast.LogGroupDecl:
+		c.setIdentClass(n.Name(), semTokEnumMember, semModDefinition)
+	case dmlast.TypedefDecl:
+		fv := n.Var()
+		if fv != nil && fv.Name() != nil && !fv.Name().IsPlaceholder() {
 			tokType := semTokType
-			if dmlast.IsCompositeType(n.Var.Type) {
+			if dmlast.IsCompositeType(fv.Type()) {
 				tokType = semTokStruct
 			}
-			c.setIdentClass(n.Var.Name, tokType, semModDefinition)
+			c.setIdentClass(fv.Name(), tokType, semModDefinition)
 		}
-	case *dmlast.ExternDecl:
+	case dmlast.ExternDecl:
 		c.classifyExternDecl(n)
-	case *dmlast.HookDecl:
-		if n.Name != nil {
-			c.setIdentClass(n.Name, semTokEvent, semModDeclaration)
+	case dmlast.HookDecl:
+		if n.Name() != nil {
+			c.setIdentClass(n.Name(), semTokEvent, semModDeclaration)
 		}
-		c.classifyParamFields(n.Params)
-	case *dmlast.FuncType:
-		c.classifyParamFields(n.Params)
-	case *dmlast.HookType:
-		c.classifyParamFields(n.Params)
-	case *dmlast.StructType:
-		if n.Tag != nil {
-			var mods uint32
-			if n.HasBody {
-				mods = semModDefinition
-			}
-			c.setIdentClass(n.Tag, semTokStruct, mods)
-		}
-		c.classifyMemberFields(n.Fields)
-	case *dmlast.UnionType:
-		if n.Tag != nil {
-			var mods uint32
-			if n.HasBody {
-				mods = semModDefinition
-			}
-			c.setIdentClass(n.Tag, semTokStruct, mods)
-		}
-		c.classifyMemberFields(n.Fields)
-	case *dmlast.LayoutType:
-		c.classifyMemberFields(n.Fields)
-	case *dmlast.BitfieldsType:
-		c.classifyMemberFields(n.Fields)
-	case *dmlast.SequenceType:
-		c.setIdentClass(n.Template, semTokInterface, 0)
-	case *dmlast.NamedType:
+	case dmlast.TemplateRef:
+		c.setIdentClass(n.Template(), semTokInterface, 0)
+	case dmlast.NamedType:
 		c.classifyNamedType(n)
-	case *dmlast.ArrayDim:
-		if n.Index != nil && !n.Index.IsPlaceholder() {
-			c.setIdentClass(n.Index, semTokVariable, semModDefinition)
+	case dmlast.ArrayDim:
+		if n.Index() != nil && !n.Index().IsPlaceholder() {
+			c.setIdentClass(n.Index(), semTokVariable, semModDefinition)
 		}
-	case *dmlast.ForeachStmt:
-		if n.Var != nil && !n.Var.IsPlaceholder() {
-			c.setIdentClass(n.Var, semTokVariable, semModDefinition)
+	case dmlast.IterStmt:
+		if n.Var() != nil && !n.Var().IsPlaceholder() {
+			c.setIdentClass(n.Var(), semTokVariable, semModDefinition)
 		}
-	case *dmlast.SelectStmt:
-		if n.Var != nil && !n.Var.IsPlaceholder() {
-			c.setIdentClass(n.Var, semTokVariable, semModDefinition)
-		}
-	case *dmlast.AfterStmt:
-		if n.HasArrow {
-			for _, id := range n.HookArgs {
+	case dmlast.AfterStmt:
+		if n.HasArrow() {
+			for _, id := range n.HookArgs() {
 				if id != nil && !id.IsPlaceholder() {
 					c.setIdentClass(id, semTokParameter, semModDeclaration)
 				}
 			}
-		} else if n.UnitTokIdx >= 0 {
-			c.setTokenClass(n.UnitTokIdx, semTokKeyword, 0)
+		} else if n.UnitTokIdx() >= 0 {
+			c.setTokenClass(n.UnitTokIdx(), semTokKeyword, 0)
 		}
-	case *dmlast.GotoStmt:
-		c.setIdentClass(n.Label, semTokLabel, 0)
-	case *dmlast.LogStmt:
-		if n.KindIsIdent && n.KindTokIdx >= 0 {
-			c.setTokenClass(n.KindTokIdx, semTokKeyword, 0)
+	case dmlast.GotoStmt:
+		c.setIdentClass(n.Label(), semTokLabel, 0)
+	case dmlast.LogStmt:
+		if n.KindIsIdent() && n.KindTokIdx() >= 0 {
+			c.setTokenClass(n.KindTokIdx(), semTokKeyword, 0)
 		}
-		if id, ok := n.Group.(*dmlast.Ident); ok &&
-			!c.isActiveToken(id.TokIdx) {
+		if id, ok := n.Group().(dmlast.Ident); ok &&
+			!c.isActiveToken(id.TokIdx()) {
 			c.setIdentClass(id, semTokEnumMember, 0)
 		}
-	case *dmlast.DesignatedInit:
-		c.setIdentClass(n.Field, semTokProperty, 0)
-	case *dmlast.EachExpr:
-		c.setIdentClass(n.Template, semTokInterface, 0)
-	case *dmlast.BitSliceExpr:
-		c.setIdentClass(n.Endian, semTokKeyword, 0)
+	case dmlast.DesignatedInit:
+		c.setIdentClass(n.Field(), semTokProperty, 0)
+	case dmlast.BitSliceExpr:
+		c.setIdentClass(n.Endian(), semTokKeyword, 0)
 		if !isPostfixChild(parent, n) {
 			c.resolveExprTokens(n, false, true)
 		}
-	case *dmlast.MemberExpr, *dmlast.IndexExpr, *dmlast.CallExpr,
-		*dmlast.NewExpr:
-		if !isPostfixChild(parent, n.(dmlast.Expr)) {
-			c.resolveExprTokens(n.(dmlast.Expr), false, true)
-		}
-	case *dmlast.UnaryExpr:
-		if n.IsPostfix && !isPostfixChild(parent, n) {
+	case dmlast.MemberExpr:
+		if !isPostfixChild(parent, n) {
 			c.resolveExprTokens(n, false, true)
 		}
-	case *dmlast.Ident:
+	case dmlast.IndexExpr:
+		if !isPostfixChild(parent, n) {
+			c.resolveExprTokens(n, false, true)
+		}
+	case dmlast.CallExpr:
+		if !isPostfixChild(parent, n) {
+			c.resolveExprTokens(n, false, true)
+		}
+	case dmlast.NewExpr:
+		if !isPostfixChild(parent, n) {
+			c.resolveExprTokens(n, false, true)
+		}
+	case dmlast.UnaryExpr:
+		if n.IsPostfix() && !isPostfixChild(parent, n) {
+			c.resolveExprTokens(n, false, true)
+		}
+	case dmlast.Ident:
 		if isValueIdent(parent, n) && !isPostfixChild(parent, n) {
 			c.resolveExprTokens(n, false, true)
 		}
 	}
 }
 
-func (c *semanticTokenCollector) classifyTemplateRefs(refs []*dmlast.Ident) {
+func (c *semanticTokenCollector) classifyTemplateRefs(refs []dmlast.Ident) {
 	for _, ref := range refs {
 		c.setIdentClass(ref, semTokInterface, 0)
 	}
 }
 
-func (c *semanticTokenCollector) classifyParamFields(
-	fields []*dmlast.FieldVar,
+func (c *semanticTokenCollector) classifyTypedBindings(
+	bindings []dmlast.FieldVar,
+	tokType uint32,
 ) {
-	for _, fv := range fields {
-		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
-			continue
-		}
-		mods := semModDeclaration
-		if fv.IsConst {
-			mods |= semModReadonly
-		}
-		c.setIdentClass(fv.Name, semTokParameter, mods)
+	for _, b := range bindings {
+		c.classifyTypedBinding(b, tokType)
 	}
 }
 
-func (c *semanticTokenCollector) classifyMemberFields(
-	fields []*dmlast.FieldVar,
+func (c *semanticTokenCollector) classifyTypedBinding(
+	b dmlast.TypedBinding,
+	tokType uint32,
 ) {
-	for _, fv := range fields {
-		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
-			continue
-		}
-		mods := semModDeclaration
-		if fv.IsConst {
-			mods |= semModReadonly
-		}
-		c.setIdentClass(fv.Name, semTokProperty, mods)
+	if b == nil || b.Name() == nil || b.Name().IsPlaceholder() {
+		return
 	}
+	mods := semModDeclaration
+	if b.IsConst() {
+		mods |= semModReadonly
+	}
+	c.setIdentClass(b.Name(), tokType, mods)
 }
 
-func (c *semanticTokenCollector) classifyMethod(n *dmlast.MethodDecl) {
-	if n.Name != nil {
-		if n.Body == nil {
+func (c *semanticTokenCollector) classifyMethod(n dmlast.MethodDecl) {
+	if n.Name() != nil {
+		if n.Body() == nil {
 			mods := semModDeclaration
-			if n.Qualifiers.Shared {
+			if n.Qualifiers().IsShared() {
 				mods |= semModAbstract
 			}
-			c.setIdentClass(n.Name, semTokMethod, mods)
+			c.setIdentClass(n.Name(), semTokMethod, mods)
 		} else {
-			c.setIdentClass(n.Name, semTokMethod, semModDefinition)
+			c.setIdentClass(n.Name(), semTokMethod, semModDefinition)
 		}
 	}
-	classifyParamVar := func(pv *dmlast.ParamVar) {
-		if pv == nil || pv.Name == nil || pv.Name.IsPlaceholder() {
-			return
-		}
-		mods := semModDeclaration
-		if pv.IsConst {
-			mods |= semModReadonly
-		}
-		c.setIdentClass(pv.Name, semTokParameter, mods)
+	for _, p := range n.Params() {
+		c.classifyTypedBinding(p, semTokParameter)
 	}
-	for _, p := range n.Params {
-		classifyParamVar(p)
-	}
-	for _, r := range n.Results {
-		classifyParamVar(r)
+	for _, r := range n.Results() {
+		c.classifyTypedBinding(r, semTokParameter)
 	}
 }
 
-func (c *semanticTokenCollector) classifyVarDecl(n *dmlast.VarDecl) {
-	isStatic := n.Storage == dmlast.StorageSession ||
-		n.Storage == dmlast.StorageSaved ||
-		n.Storage == dmlast.StorageStatic
-	isDef := n.Init != nil
+func (c *semanticTokenCollector) classifyVarDecl(n dmlast.VarDecl) {
+	isStatic := n.Storage() == dmlast.StorageSession ||
+		n.Storage() == dmlast.StorageSaved ||
+		n.Storage() == dmlast.StorageStatic
+	isDef := n.Init() != nil
 
-	for _, fv := range n.Vars {
-		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
+	for _, fv := range n.Vars() {
+		if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() {
 			continue
 		}
 		mods := semModDeclaration
@@ -678,79 +654,79 @@ func (c *semanticTokenCollector) classifyVarDecl(n *dmlast.VarDecl) {
 		if isStatic {
 			mods |= semModStatic
 		}
-		if fv.IsConst && !fv.IsFunc {
+		if fv.IsConst() && !fv.IsFunc() {
 			mods |= semModReadonly
 		}
 		tokType := semTokVariable
-		if fv.IsFunc {
+		if fv.IsFunc() {
 			tokType = semTokFunction
 		}
-		c.setIdentClass(fv.Name, tokType, mods)
+		c.setIdentClass(fv.Name(), tokType, mods)
 	}
 }
 
-func (c *semanticTokenCollector) classifyExternDecl(n *dmlast.ExternDecl) {
-	fv := n.Var
-	if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
+func (c *semanticTokenCollector) classifyExternDecl(n dmlast.ExternDecl) {
+	fv := n.Var()
+	if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() {
 		return
 	}
-	if n.IsTypedef {
+	if n.IsTypedef() {
 		tokType := semTokType
-		if dmlast.IsCompositeType(fv.Type) {
+		if dmlast.IsCompositeType(fv.Type()) {
 			tokType = semTokStruct
 		}
-		c.setIdentClass(fv.Name, tokType, semModDeclaration)
+		c.setIdentClass(fv.Name(), tokType, semModDeclaration)
 		return
 	}
 	tokType := semTokVariable
-	if fv.IsFunc {
+	if fv.IsFunc() {
 		tokType = semTokFunction
 	}
 	mods := semModDeclaration
-	if fv.IsConst && !fv.IsFunc {
+	if fv.IsConst() && !fv.IsFunc() {
 		mods |= semModReadonly
 	}
-	c.setIdentClass(fv.Name, tokType, mods)
+	c.setIdentClass(fv.Name(), tokType, mods)
 }
 
-func (c *semanticTokenCollector) classifyNamedType(n *dmlast.NamedType) {
-	if n.SignTokIdx >= 0 &&
-		(n.Name == nil || c.isIdentifierToken(n.Name.TokIdx)) {
-		c.setTokenClass(n.SignTokIdx, semTokType, semModDefaultLibrary)
+func (c *semanticTokenCollector) classifyNamedType(n dmlast.NamedType) {
+	if n.SignTokIdx() >= 0 &&
+		(n.Name() == nil || c.isIdentifierToken(n.Name().TokIdx())) {
+		c.setTokenClass(n.SignTokIdx(), semTokType, semModDefaultLibrary)
 	}
-	if n.Name == nil {
+	if n.Name() == nil {
 		return
 	}
-	tok := c.tokenAt(n.Name.TokIdx)
+	tok := c.tokenAt(n.Name().TokIdx())
 	if tok == nil {
 		return
 	}
-	if tok.Kind.IsBuiltinType() || tok.Kind == dmlast.TokenSigned ||
-		tok.Kind == dmlast.TokenUnsigned {
-		c.setTokenClass(n.Name.TokIdx, semTokType, semModDefaultLibrary)
+	if tok.Kind().IsBuiltinType() || tok.Kind() == dmlast.TokenSigned ||
+		tok.Kind() == dmlast.TokenUnsigned {
+		c.setTokenClass(n.Name().TokIdx(), semTokType, semModDefaultLibrary)
 		return
 	}
-	if tok.Kind == dmlast.TokenRegister {
-		c.setTokenClass(n.Name.TokIdx, semTokType, 0)
+	if tok.Kind() == dmlast.TokenRegister {
+		c.setTokenClass(n.Name().TokIdx(), semTokType, 0)
 		return
 	}
-	if tok.Kind != dmlast.TokenIdentifier {
+	if tok.Kind() != dmlast.TokenIdentifier {
 		return
 	}
-	if dmlast.IsBuiltinTypeName(n.Name.Name) {
-		c.setTokenClass(n.Name.TokIdx, semTokType, semModDefaultLibrary)
+	if dmlast.IsBuiltinTypeName(n.Name().Name()) {
+		c.setTokenClass(n.Name().TokIdx(), semTokType, semModDefaultLibrary)
 		return
 	}
 	sym := lookupLocalTypeSymbol(
-		n.Name.Name,
-		c.posForSpan(tok.Span),
+		n.Name().Name(),
+		c.posForSpan(tok.Span()),
 		c.syms,
 	)
 	if sym != nil && sym.Kind == SymbolKindStruct {
-		c.setTokenClass(n.Name.TokIdx, semTokStruct, 0)
+		c.setTokenClass(n.Name().TokIdx(), semTokStruct, 0)
 		return
 	}
-	c.setTokenClass(n.Name.TokIdx, semTokType, 0)
+	c.setTokenClass(n.Name().TokIdx(), semTokType, 0)
 }
 
 func isPostfixChild(parent dmlast.Node, child dmlast.Expr) bool {
@@ -758,66 +734,65 @@ func isPostfixChild(parent dmlast.Node, child dmlast.Expr) bool {
 		return false
 	}
 	switch p := parent.(type) {
-	case *dmlast.MemberExpr:
-		return p.X == child
-	case *dmlast.IndexExpr:
-		return p.X == child
-	case *dmlast.BitSliceExpr:
-		return p.X == child
-	case *dmlast.CallExpr:
-		return p.Fun == child
-	case *dmlast.UnaryExpr:
-		return p.IsPostfix && p.X == child
+	case dmlast.MemberExpr:
+		return p.X() == child
+	case dmlast.IndexExpr:
+		return p.X() == child
+	case dmlast.BitSliceExpr:
+		return p.X() == child
+	case dmlast.CallExpr:
+		return p.Fun() == child
+	case dmlast.UnaryExpr:
+		return p.IsPostfix() && p.X() == child
 	default:
 		return false
 	}
 }
 
-func isValueIdent(parent dmlast.Node, id *dmlast.Ident) bool {
+func isValueIdent(parent dmlast.Node, id dmlast.Ident) bool {
 	if parent == nil || id == nil {
 		return false
 	}
 	switch p := parent.(type) {
-	case *dmlast.ProvisionalDecl,
-		*dmlast.DeviceDecl,
-		*dmlast.TemplateDecl,
-		*dmlast.InEachDecl,
-		*dmlast.IsTemplateDecl,
-		*dmlast.MethodDecl,
-		*dmlast.LogGroupDecl,
-		*dmlast.ParamVar,
-		*dmlast.StructType,
-		*dmlast.UnionType,
-		*dmlast.SequenceType,
-		*dmlast.NamedType,
-		*dmlast.GotoStmt:
+	case dmlast.ProvisionalDecl,
+		dmlast.DeviceDecl,
+		dmlast.TemplateDecl,
+		dmlast.InEachDecl,
+		dmlast.IsTemplateDecl,
+		dmlast.MethodDecl,
+		dmlast.LogGroupDecl,
+		dmlast.ParamVar,
+		dmlast.TaggedType,
+		dmlast.SequenceType,
+		dmlast.NamedType,
+		dmlast.GotoStmt:
 		return false
-	case *dmlast.ArrayDim:
-		return p.Bound == id
-	case *dmlast.ObjectDecl:
-		return p.Size == id || p.Offset == id || p.Desc == id
-	case *dmlast.ParamDecl:
-		return p.Value == id
-	case *dmlast.HookDecl:
-		return p.Name != id
-	case *dmlast.ConstantDecl:
-		return p.Value == id
-	case *dmlast.FieldVar:
-		return p.BitWidth == id
-	case *dmlast.ForeachStmt:
-		return p.Iter == id
-	case *dmlast.SelectStmt:
-		return p.Iter == id || p.Where == id
-	case *dmlast.AfterStmt:
-		return p.Delay == id || p.Call == id
-	case *dmlast.MemberExpr:
-		return p.X == id
-	case *dmlast.BitSliceExpr:
-		return p.Endian != id
-	case *dmlast.EachExpr:
-		return p.In == id
-	case *dmlast.DesignatedInit:
-		return p.Value == id
+	case dmlast.ArrayDim:
+		return p.Bound() == id
+	case dmlast.ObjectDecl:
+		return p.Size() == id || p.Offset() == id || p.Desc() == id
+	case dmlast.ParamDecl:
+		return p.Value() == id
+	case dmlast.HookDecl:
+		return p.Name() != id
+	case dmlast.ConstantDecl:
+		return p.Value() == id
+	case dmlast.FieldVar:
+		return p.BitWidth() == id
+	case dmlast.SelectStmt:
+		return p.Iter() == id || p.Where() == id
+	case dmlast.ForeachStmt:
+		return p.Iter() == id
+	case dmlast.AfterStmt:
+		return p.Delay() == id || p.Call() == id
+	case dmlast.MemberExpr:
+		return p.X() == id
+	case dmlast.BitSliceExpr:
+		return p.Endian() != id
+	case dmlast.EachExpr:
+		return p.In() == id
+	case dmlast.DesignatedInit:
+		return p.Value() == id
 	default:
 		return true
 	}
@@ -832,36 +807,36 @@ func (c *semanticTokenCollector) resolveExprTokens(
 		return nil
 	}
 	switch e := expr.(type) {
-	case *dmlast.Ident:
+	case dmlast.Ident:
 		return c.resolveIdentRoot(e, isCall, applyTokens)
-	case *dmlast.KeywordExpr:
-		if e.Kind == dmlast.TokenThis {
+	case dmlast.KeywordExpr:
+		if e.TokenKind() == dmlast.TokenThis {
 			var enclosingScope *Scope
 			if c.syms != nil && c.syms.GlobalScope != nil {
 				enclosingScope = c.syms.GlobalScope.EnclosingScope(
-					c.posForSpan(e.NodeSpan),
+					c.posForSpan(e.Span()),
 				)
 			}
 			return findEnclosingObject(enclosingScope, c.syms)
 		}
 		return nil
-	case *dmlast.ParenExpr:
-		return c.resolveExprTokens(e.X, false, false)
-	case *dmlast.MemberExpr:
-		baseSym := c.resolveExprTokens(e.X, false, applyTokens)
+	case dmlast.ParenExpr:
+		return c.resolveExprTokens(e.X(), false, false)
+	case dmlast.MemberExpr:
+		baseSym := c.resolveExprTokens(e.X(), false, applyTokens)
 		return c.resolveMemberNode(baseSym, e, isCall, applyTokens)
-	case *dmlast.IndexExpr:
+	case dmlast.IndexExpr:
 		// Array indexing preserves element/object symbol type.
-		return c.resolveExprTokens(e.X, false, applyTokens)
-	case *dmlast.BitSliceExpr:
-		c.resolveExprTokens(e.X, false, applyTokens)
+		return c.resolveExprTokens(e.X(), false, applyTokens)
+	case dmlast.BitSliceExpr:
+		c.resolveExprTokens(e.X(), false, applyTokens)
 		return nil
-	case *dmlast.CallExpr:
-		c.resolveExprTokens(e.Fun, true, applyTokens)
+	case dmlast.CallExpr:
+		c.resolveExprTokens(e.Fun(), true, applyTokens)
 		return nil
-	case *dmlast.UnaryExpr:
-		if e.IsPostfix {
-			c.resolveExprTokens(e.X, false, applyTokens)
+	case dmlast.UnaryExpr:
+		if e.IsPostfix() {
+			c.resolveExprTokens(e.X(), false, applyTokens)
 		}
 		return nil
 	default:
@@ -870,20 +845,20 @@ func (c *semanticTokenCollector) resolveExprTokens(
 }
 
 func (c *semanticTokenCollector) resolveIdentRoot(
-	id *dmlast.Ident,
+	id dmlast.Ident,
 	isCall bool,
 	applyTokens bool,
 ) *Symbol {
 	if id == nil {
 		return nil
 	}
-	pos := c.posForSpan(id.NodeSpan)
+	pos := c.posForSpan(id.Span())
 	var enclosingScope *Scope
 	if c.syms != nil && c.syms.GlobalScope != nil {
 		enclosingScope = c.syms.GlobalScope.EnclosingScope(pos)
 	}
 
-	name := id.Name
+	name := id.Name()
 	sym := lookupLocalSymbol(name, enclosingScope, c.syms)
 	if sym != nil {
 		if applyTokens {
@@ -910,7 +885,7 @@ func (c *semanticTokenCollector) resolveIdentRoot(
 		}
 		return nil
 	}
-	if c.isIdentifierToken(id.TokIdx) &&
+	if c.isIdentifierToken(id.TokIdx()) &&
 		(name == "true" || name == "false" || name == "NULL") {
 		if applyTokens {
 			c.setIdentClass(id, semTokKeyword, 0)
@@ -925,29 +900,29 @@ func (c *semanticTokenCollector) resolveIdentRoot(
 
 func (c *semanticTokenCollector) resolveMemberNode(
 	curSym *Symbol,
-	e *dmlast.MemberExpr,
+	e dmlast.MemberExpr,
 	isCall bool,
 	applyTokens bool,
 ) *Symbol {
-	if e == nil || e.MemberKeyword != 0 || e.Member == nil {
+	if e == nil || e.MemberKeyword() != 0 || e.Member() == nil {
 		return nil
 	}
 	var memSym *Symbol
 	if curSym != nil {
-		memSym = lookupLocalMember(curSym, e.Member.Name, c.syms)
+		memSym = lookupLocalMember(curSym, e.Member().Name(), c.syms)
 	}
 	if memSym != nil {
 		if applyTokens {
 			tokType, mods := classifySymbolRef(memSym)
-			c.setIdentClass(e.Member, tokType, mods)
+			c.setIdentClass(e.Member(), tokType, mods)
 		}
 		return memSym
 	}
 	if applyTokens {
 		if isCall {
-			c.setIdentClass(e.Member, semTokMethod, 0)
+			c.setIdentClass(e.Member(), semTokMethod, 0)
 		} else {
-			c.setIdentClass(e.Member, semTokProperty, 0)
+			c.setIdentClass(e.Member(), semTokProperty, 0)
 		}
 	}
 	return nil

@@ -12,7 +12,7 @@ import (
 )
 
 // ParseFile reads path from disk and parses it according to mode.
-func ParseFile(path string, mode ParseMode) (*File, error) {
+func ParseFile(path string, mode ParseMode) (File, error) {
 	//nolint:gosec // path is caller-supplied DML source file
 	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
@@ -22,12 +22,12 @@ func ParseFile(path string, mode ParseMode) (*File, error) {
 }
 
 // ParseBytes parses raw DML source bytes with filename according to mode.
-func ParseBytes(filename string, src []byte, mode ParseMode) *File {
+func ParseBytes(filename string, src []byte, mode ParseMode) File {
 	return ParseString(filename, string(src), mode)
 }
 
 // ParseString parses a DML source string with filename according to mode.
-func ParseString(filename, src string, mode ParseMode) *File {
+func ParseString(filename, src string, mode ParseMode) File {
 	buf := stream.NewHashedBufferFromString(filename, src)
 	return ParseBuffer(buf, mode)
 }
@@ -35,9 +35,9 @@ func ParseString(filename, src string, mode ParseMode) *File {
 // ParseBuffer parses an existing stream.HashedBuffer according to mode without
 // copying the underlying source text. ParseBuffer advances buf's stream cursor,
 // so callers sharing or reusing a buffer should pass buf.Clone().
-func ParseBuffer(buf *stream.HashedBuffer, mode ParseMode) *File {
+func ParseBuffer(buf *stream.HashedBuffer, mode ParseMode) File {
 	if buf == nil {
-		return &File{Source: NewSource("", "", stream.Hash{})}
+		return &fileNode{source: NewSource("", "", stream.Hash{})}
 	}
 	filename := buf.GetSourceName()
 	errListener := dmlex.NewErrorListener(filename, 0)

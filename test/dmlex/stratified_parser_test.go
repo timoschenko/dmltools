@@ -58,7 +58,11 @@ func parseSingleMethodStmt(
 	if len(stmts) != 1 || stmts[0].MethodUnified() == nil {
 		t.Fatalf("expected 1 methodUnified for %q", stmtStr)
 	}
-	body := dmlex.MethodBody(stmts[0].MethodUnified())
+	def, ok := stmts[0].MethodUnified().(*dmlex.MethodUnifiedDefinitionContext)
+	if !ok {
+		t.Fatalf("expected methodUnified definition for %q", stmtStr)
+	}
+	body := def.AllStatement()
 	if len(body) != 1 {
 		t.Fatalf("expected 1 method body statement, got %d", len(body))
 	}

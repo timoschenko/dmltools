@@ -4,11 +4,27 @@
 package dmlast
 
 // Bitrange represents a bitrange specification `@ [msb:lsb]` or `@ [bit]`.
-type Bitrange struct {
-	MSB      Expr
-	LSB      Expr
-	NodeSpan Span
+type Bitrange interface {
+	Node
+	MSB() Expr
+	LSB() Expr
+	bitrangeNode()
 }
 
+type bitrangeNode struct {
+	msb      Expr
+	lsb      Expr
+	nodeSpan Span
+}
+
+func (*bitrangeNode) node()         {}
+func (*bitrangeNode) bitrangeNode() {}
+
+// Kind returns KindBitrange.
+func (*bitrangeNode) Kind() NodeKind { return KindBitrange }
+
 // Span returns the source span of the bitrange.
-func (b *Bitrange) Span() Span { return b.NodeSpan }
+func (b *bitrangeNode) Span() Span { return b.nodeSpan }
+
+func (b *bitrangeNode) MSB() Expr { return b.msb }
+func (b *bitrangeNode) LSB() Expr { return b.lsb }

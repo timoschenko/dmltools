@@ -48,49 +48,26 @@ func isBitWidthIntType(name string) bool {
 // IsCompositeType reports whether t is a composite DML type (struct, union,
 // layout, or bitfields) that can contain member fields.
 func IsCompositeType(t TypeExpr) bool {
-	base := unwrapType(t)
-	switch base.(type) {
-	case *StructType, *UnionType, *LayoutType, *BitfieldsType:
-		return true
-	default:
-		return false
-	}
+	_, ok := unwrapType(t).(CompositeType)
+	return ok
 }
 
 // CompositeMembers returns the member fields of t if t (or its inner base
 // type) is a struct, union, layout, or bitfields type.
-func CompositeMembers(t TypeExpr) []*FieldVar {
-	base := unwrapType(t)
-	switch v := base.(type) {
-	case *StructType:
-		return v.Fields
-	case *UnionType:
-		return v.Fields
-	case *LayoutType:
-		return v.Fields
-	case *BitfieldsType:
-		return v.Fields
-	default:
-		return nil
+func CompositeMembers(t TypeExpr) []FieldVar {
+	if ct, ok := unwrapType(t).(CompositeType); ok {
+		return ct.Fields()
 	}
+	return nil
 }
 
 func unwrapType(t TypeExpr) TypeExpr {
 	for t != nil {
-		switch v := t.(type) {
-		case *QualifiedType:
-			t = v.Elem
-		case *PointerType:
-			t = v.Elem
-		case *VectType:
-			t = v.Elem
-		case *ArrayType:
-			t = v.Elem
-		case *FuncType:
-			t = v.Elem
-		default:
+		w, ok := t.(WrappedType)
+		if !ok {
 			return t
 		}
+		t = w.Elem()
 	}
 	return nil
 }
@@ -109,55 +86,55 @@ func formatType(w io.Writer, t TypeExpr, includeArrays bool) error {
 		return nil
 	}
 	switch v := t.(type) {
-	case *NamedType:
+	case NamedType:
 		return formatNamedType(w, v)
-	case *QualifiedType:
+	case QualifiedType:
 		return formatQualifiedType(w, v, includeArrays)
-	case *PointerType:
-		if err := formatType(w, v.Elem, includeArrays); err != nil {
+	case PointerType:
+		if err := formatType(w, v.Elem(), includeArrays); err != nil {
 			return err
 		}
 		_, err := io.WriteString(w, "*")
 		return err
-	case *VectType:
-		if !hasFormattedType(v.Elem, includeArrays) {
+	case VectType:
+		if !hasFormattedType(v.Elem(), includeArrays) {
 			_, err := io.WriteString(w, "vect")
 			return err
 		}
-		if err := formatType(w, v.Elem, includeArrays); err != nil {
+		if err := formatType(w, v.Elem(), includeArrays); err != nil {
 			return err
 		}
 		_, err := io.WriteString(w, " vect")
 		return err
-	case *ArrayType:
-		if err := formatType(w, v.Elem, includeArrays); err != nil {
+	case ArrayType:
+		if err := formatType(w, v.Elem(), includeArrays); err != nil {
 			return err
 		}
 		if !includeArrays {
 			return nil
 		}
-		return writeWrapped(w, "[", v.LenText, "]")
-	case *FuncType:
-		return formatType(w, v.Elem, includeArrays)
-	case *StructType:
-		return formatTaggedType(w, "struct", v.Tag)
-	case *UnionType:
-		return formatTaggedType(w, "union", v.Tag)
-	case *LayoutType:
+		return writeWrapped(w, "[", v.LenText(), "]")
+	case FuncType:
+		return formatType(w, v.Elem(), includeArrays)
+	case StructType:
+		return formatTaggedType(w, "struct", v.Tag())
+	case UnionType:
+		return formatTaggedType(w, "union", v.Tag())
+	case LayoutType:
 		_, err := io.WriteString(w, "layout")
 		return err
-	case *BitfieldsType:
+	case BitfieldsType:
 		_, err := io.WriteString(w, "bitfields")
 		return err
-	case *SequenceType:
-		if v.Template != nil {
-			return writeWrapped(w, "sequence(", v.Template.Name, ")")
+	case SequenceType:
+		if v.Template() != nil {
+			return writeWrapped(w, "sequence(", v.Template().Name(), ")")
 		}
 		_, err := io.WriteString(w, "sequence")
 		return err
-	case *HookType:
+	case HookType:
 		return formatHookType(w, v, includeArrays)
-	case *TypeofType:
+	case TypeofType:
 		_, err := io.WriteString(w, "typeof")
 		return err
 	default:
@@ -168,23 +145,23 @@ func formatType(w io.Writer, t TypeExpr, includeArrays bool) error {
 func hasFormattedType(t TypeExpr, includeArrays bool) bool {
 	for t != nil {
 		switch v := t.(type) {
-		case *NamedType:
-			return v.Sign != "" || (v.Name != nil && v.Name.Name != "")
-		case *QualifiedType:
-			if v.Const {
+		case NamedType:
+			return v.Sign() != "" ||
+				(v.Name() != nil && v.Name().Name() != "")
+		case QualifiedType:
+			if v.IsConst() {
 				return true
 			}
-			t = v.Elem
-		case *ArrayType:
+			t = v.Elem()
+		case ArrayType:
 			if includeArrays {
 				return true
 			}
-			t = v.Elem
-		case *FuncType:
-			t = v.Elem
-		case *PointerType, *VectType, *StructType, *UnionType,
-			*LayoutType, *BitfieldsType, *SequenceType, *HookType,
-			*TypeofType:
+			t = v.Elem()
+		case FuncType:
+			t = v.Elem()
+		case PointerType, VectType, CompositeType, SequenceType, HookType,
+			TypeofType:
 			return true
 		default:
 			return false
@@ -193,20 +170,20 @@ func hasFormattedType(t TypeExpr, includeArrays bool) bool {
 	return false
 }
 
-func formatNamedType(w io.Writer, v *NamedType) error {
-	if v.Sign != "" {
-		if _, err := io.WriteString(w, v.Sign); err != nil {
+func formatNamedType(w io.Writer, v NamedType) error {
+	if v.Sign() != "" {
+		if _, err := io.WriteString(w, v.Sign()); err != nil {
 			return err
 		}
-		if v.Name == nil {
+		if v.Name() == nil {
 			return nil
 		}
 		if _, err := io.WriteString(w, " "); err != nil {
 			return err
 		}
 	}
-	if v.Name != nil {
-		_, err := io.WriteString(w, v.Name.Name)
+	if v.Name() != nil {
+		_, err := io.WriteString(w, v.Name().Name())
 		return err
 	}
 	return nil
@@ -214,19 +191,19 @@ func formatNamedType(w io.Writer, v *NamedType) error {
 
 func formatQualifiedType(
 	w io.Writer,
-	v *QualifiedType,
+	v QualifiedType,
 	includeArrays bool,
 ) error {
-	if !v.Const {
-		return formatType(w, v.Elem, includeArrays)
+	if !v.IsConst() {
+		return formatType(w, v.Elem(), includeArrays)
 	}
-	if !hasFormattedType(v.Elem, includeArrays) {
+	if !hasFormattedType(v.Elem(), includeArrays) {
 		_, err := io.WriteString(w, "const")
 		return err
 	}
-	switch v.Elem.(type) {
-	case *PointerType, *VectType:
-		if err := formatType(w, v.Elem, includeArrays); err != nil {
+	switch v.Elem().(type) {
+	case PointerType, VectType:
+		if err := formatType(w, v.Elem(), includeArrays); err != nil {
 			return err
 		}
 		_, err := io.WriteString(w, "const")
@@ -235,11 +212,11 @@ func formatQualifiedType(
 		if _, err := io.WriteString(w, "const "); err != nil {
 			return err
 		}
-		return formatType(w, v.Elem, includeArrays)
+		return formatType(w, v.Elem(), includeArrays)
 	}
 }
 
-func formatTaggedType(w io.Writer, kw string, tag *Ident) error {
+func formatTaggedType(w io.Writer, kw string, tag Ident) error {
 	if _, err := io.WriteString(w, kw); err != nil {
 		return err
 	}
@@ -249,7 +226,7 @@ func formatTaggedType(w io.Writer, kw string, tag *Ident) error {
 	if _, err := io.WriteString(w, " "); err != nil {
 		return err
 	}
-	_, err := io.WriteString(w, tag.Name)
+	_, err := io.WriteString(w, tag.Name())
 	return err
 }
 
@@ -264,18 +241,18 @@ func writeWrapped(w io.Writer, prefix, mid, suffix string) error {
 	return err
 }
 
-func formatHookType(w io.Writer, v *HookType, includeArrays bool) error {
+func formatHookType(w io.Writer, v HookType, includeArrays bool) error {
 	if _, err := io.WriteString(w, "hook("); err != nil {
 		return err
 	}
 	wroteParam := false
-	for _, p := range v.Params {
+	for _, p := range v.Params() {
 		if p == nil {
 			continue
 		}
-		hasType := hasFormattedType(p.Type, includeArrays)
-		hasName := p.Name != nil && p.Name.Name != "" &&
-			!p.Name.IsPlaceholder()
+		hasType := hasFormattedType(p.Type(), includeArrays)
+		hasName := p.Name() != nil && p.Name().Name() != "" &&
+			!p.Name().IsPlaceholder()
 		if !hasType && !hasName {
 			continue
 		}
@@ -286,7 +263,7 @@ func formatHookType(w io.Writer, v *HookType, includeArrays bool) error {
 		}
 		wroteParam = true
 		if hasType {
-			if err := formatType(w, p.Type, includeArrays); err != nil {
+			if err := formatType(w, p.Type(), includeArrays); err != nil {
 				return err
 			}
 			if hasName {
@@ -296,7 +273,7 @@ func formatHookType(w io.Writer, v *HookType, includeArrays bool) error {
 			}
 		}
 		if hasName {
-			if _, err := io.WriteString(w, p.Name.Name); err != nil {
+			if _, err := io.WriteString(w, p.Name().Name()); err != nil {
 				return err
 			}
 		}
@@ -311,7 +288,7 @@ func FormatFieldType(t TypeExpr) string {
 	var sb strings.Builder
 	base := unwrapType(t)
 	switch base.(type) {
-	case *StructType, *UnionType, *LayoutType, *BitfieldsType, *TypeofType:
+	case CompositeType, TypeofType:
 		_ = formatType(&sb, base, true)
 	default:
 		_ = formatType(&sb, t, true)

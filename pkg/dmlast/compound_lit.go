@@ -4,12 +4,28 @@
 package dmlast
 
 // CompoundLit represents a C brace initializer `{ Elems... }`.
-type CompoundLit struct {
-	Elems       []Expr
-	HasEllipsis bool
-	NodeSpan    Span
+type CompoundLit interface {
+	Expr
+	Elems() []Expr
+	HasEllipsis() bool
+	compoundLitNode()
 }
 
+type compoundLit struct {
+	elems       []Expr
+	hasEllipsis bool
+	nodeSpan    Span
+}
+
+func (*compoundLit) node()            {}
+func (*compoundLit) exprNode()        {}
+func (*compoundLit) compoundLitNode() {}
+
+// Kind returns KindCompoundLit.
+func (*compoundLit) Kind() NodeKind { return KindCompoundLit }
+
 // Span returns the source span of the compound initializer.
-func (c *CompoundLit) Span() Span { return c.NodeSpan }
-func (*CompoundLit) exprNode()    {}
+func (c *compoundLit) Span() Span { return c.nodeSpan }
+
+func (c *compoundLit) Elems() []Expr     { return c.elems }
+func (c *compoundLit) HasEllipsis() bool { return c.hasEllipsis }

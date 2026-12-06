@@ -113,7 +113,7 @@ type FileEntry struct {
 	Version       int32
 	Content       string
 	Buffer        *stream.HashedBuffer
-	AST           *dmlast.File
+	AST           dmlast.File
 	Symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
@@ -255,7 +255,7 @@ func (e *FileEntry) SetContent(newContent string) {
 type diskCacheEntry struct {
 	hash          stream.Hash
 	buf           *stream.HashedBuffer
-	ast           *dmlast.File
+	ast           dmlast.File
 	symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
@@ -555,7 +555,7 @@ func (c *FsCache) Geteuid() int {
 
 // SetAST stores the parsed AST for an open document buffer and clears stale
 // symbols.
-func (c *FsCache) SetAST(pathOrURI string, tree *dmlast.File) error {
+func (c *FsCache) SetAST(pathOrURI string, tree dmlast.File) error {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
 		return err
@@ -581,7 +581,7 @@ func (c *FsCache) SetAST(pathOrURI string, tree *dmlast.File) error {
 func (c *FsCache) SetASTIfMatch(
 	pathOrURI string,
 	expectedHash stream.Hash,
-	tree *dmlast.File,
+	tree dmlast.File,
 ) bool {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
@@ -622,7 +622,7 @@ func (c *FsCache) HasOverlayWithHash(
 }
 
 // GetAST retrieves the cached AST for an open document buffer, if present.
-func (c *FsCache) GetAST(pathOrURI string) (*dmlast.File, bool) {
+func (c *FsCache) GetAST(pathOrURI string) (dmlast.File, bool) {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
 		return nil, false
@@ -644,7 +644,7 @@ func (c *FsCache) GetAST(pathOrURI string) (*dmlast.File, bool) {
 // AST/symbols whenever the content hash is unchanged.
 func (c *FsCache) GetOrParse(
 	pathOrURI string,
-) (*stream.HashedBuffer, *dmlast.File, *FileSymbols, error) {
+) (*stream.HashedBuffer, dmlast.File, *FileSymbols, error) {
 	canonical, err := CanonicalPath(pathOrURI)
 	if err != nil {
 		return nil, nil, nil, err
@@ -698,7 +698,7 @@ func (c *FsCache) GetOrParse(
 	buf := stream.NewHashedBufferFromString(canonical, content)
 	hash := buf.Hash()
 
-	var tree *dmlast.File
+	var tree dmlast.File
 	var syms *FileSymbols
 	var spans []semanticSpan
 	var docSyms []protocol.DocumentSymbol
@@ -801,7 +801,7 @@ func (c *FsCache) getOrComputeSemanticSpans(
 	buf := stream.NewHashedBufferFromString(canonical, content)
 	hash := buf.Hash()
 
-	var tree *dmlast.File
+	var tree dmlast.File
 	var syms *FileSymbols
 	var docSyms []protocol.DocumentSymbol
 
@@ -896,7 +896,7 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 	buf := stream.NewHashedBufferFromString(canonical, content)
 	hash := buf.Hash()
 
-	var tree *dmlast.File
+	var tree dmlast.File
 	var syms *FileSymbols
 	var spans []semanticSpan
 

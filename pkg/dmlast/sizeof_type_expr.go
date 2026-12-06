@@ -4,12 +4,28 @@
 package dmlast
 
 // SizeofTypeExpr represents `sizeoftype(Type)` or `sizeoftype Type`.
-type SizeofTypeExpr struct {
-	Type     TypeExpr
-	Paren    bool
-	NodeSpan Span
+type SizeofTypeExpr interface {
+	Expr
+	Typed
+	HasParen() bool
+	sizeofTypeExprNode()
 }
 
+type sizeofTypeExpr struct {
+	typ      TypeExpr
+	paren    bool
+	nodeSpan Span
+}
+
+func (*sizeofTypeExpr) node()               {}
+func (*sizeofTypeExpr) exprNode()           {}
+func (*sizeofTypeExpr) sizeofTypeExprNode() {}
+
+// Kind returns KindSizeofTypeExpr.
+func (*sizeofTypeExpr) Kind() NodeKind { return KindSizeofTypeExpr }
+
 // Span returns the source span of the sizeoftype expression.
-func (s *SizeofTypeExpr) Span() Span { return s.NodeSpan }
-func (*SizeofTypeExpr) exprNode()    {}
+func (s *sizeofTypeExpr) Span() Span { return s.nodeSpan }
+
+func (s *sizeofTypeExpr) Type() TypeExpr { return s.typ }
+func (s *sizeofTypeExpr) HasParen() bool { return s.paren }

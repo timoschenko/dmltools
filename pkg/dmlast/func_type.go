@@ -4,13 +4,30 @@
 package dmlast
 
 // FuncType represents a C function declarator `(Params..., ...) -> Elem`.
-type FuncType struct {
-	Elem     TypeExpr
-	Params   []*FieldVar
-	Variadic bool
-	NodeSpan Span
+type FuncType interface {
+	WrappedType
+	FieldParamList
+	IsVariadic() bool
+	funcTypeNode()
 }
 
+type funcType struct {
+	elem     TypeExpr
+	params   []FieldVar
+	variadic bool
+	nodeSpan Span
+}
+
+func (*funcType) node()         {}
+func (*funcType) typeNode()     {}
+func (*funcType) funcTypeNode() {}
+
+// Kind returns KindFuncType.
+func (*funcType) Kind() NodeKind { return KindFuncType }
+
 // Span returns the source span of the function type.
-func (f *FuncType) Span() Span { return f.NodeSpan }
-func (*FuncType) typeNode()    {}
+func (f *funcType) Span() Span { return f.nodeSpan }
+
+func (f *funcType) Elem() TypeExpr     { return f.elem }
+func (f *funcType) Params() []FieldVar { return f.params }
+func (f *funcType) IsVariadic() bool   { return f.variadic }

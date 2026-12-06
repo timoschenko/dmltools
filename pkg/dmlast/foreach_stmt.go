@@ -4,15 +4,32 @@
 package dmlast
 
 // ForeachStmt represents a `foreach` or `#foreach` statement.
-type ForeachStmt struct {
-	IsPreproc bool
-	Var       *Ident
-	Iter      Expr
-	Body      Stmt
-	ScopeSpan Span
-	NodeSpan  Span
+type ForeachStmt interface {
+	IterStmt
+	foreachStmtNode()
 }
 
+type foreachStmt struct {
+	isPreproc bool
+	varIdent  Ident
+	iter      Expr
+	body      Stmt
+	scopeSpan Span
+	nodeSpan  Span
+}
+
+func (*foreachStmt) node()            {}
+func (*foreachStmt) stmtNode()        {}
+func (*foreachStmt) foreachStmtNode() {}
+
+// Kind returns KindForeachStmt.
+func (*foreachStmt) Kind() NodeKind { return KindForeachStmt }
+
 // Span returns the source span of the foreach statement.
-func (f *ForeachStmt) Span() Span { return f.NodeSpan }
-func (*ForeachStmt) stmtNode()    {}
+func (f *foreachStmt) Span() Span { return f.nodeSpan }
+
+func (f *foreachStmt) IsPreproc() bool { return f.isPreproc }
+func (f *foreachStmt) Var() Ident      { return f.varIdent }
+func (f *foreachStmt) Iter() Expr      { return f.iter }
+func (f *foreachStmt) Body() Stmt      { return f.body }
+func (f *foreachStmt) ScopeSpan() Span { return f.scopeSpan }

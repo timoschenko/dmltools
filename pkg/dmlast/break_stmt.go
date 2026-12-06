@@ -4,10 +4,21 @@
 package dmlast
 
 // BreakStmt represents a `break;` statement.
-type BreakStmt struct {
-	NodeSpan Span
+type BreakStmt interface {
+	Stmt
+	breakStmtNode()
 }
 
+type breakStmt struct {
+	nodeSpan Span
+}
+
+func (*breakStmt) node()          {}
+func (*breakStmt) stmtNode()      {}
+func (*breakStmt) breakStmtNode() {}
+
+// Kind returns KindBreakStmt.
+func (*breakStmt) Kind() NodeKind { return KindBreakStmt }
+
 // Span returns the source span of the break statement.
-func (b *BreakStmt) Span() Span { return b.NodeSpan }
-func (*BreakStmt) stmtNode()    {}
+func (b *breakStmt) Span() Span { return b.nodeSpan }

@@ -32,37 +32,37 @@ func TestDocCommentAttachment(t *testing.T) {
 	}, "\n") + "\n"
 
 	f := dmlast.ParseString("doc.dml", code, dmlast.ParseFull)
-	if f.Device == nil || f.Device.Doc == nil ||
-		!strings.Contains(f.Device.Doc.Text(), "File-level device doc") {
-		t.Fatalf("expected device doc comment, got %+v", f.Device)
+	if f.Device() == nil || f.Device().Doc() == nil ||
+		!strings.Contains(f.Device().Doc().Text(), "File-level device doc") {
+		t.Fatalf("expected device doc comment, got %+v", f.Device())
 	}
 
-	var bank *dmlast.ObjectDecl
-	var param *dmlast.ParamDecl
-	var meth *dmlast.MethodDecl
-	var cnst *dmlast.ConstantDecl
-	var td *dmlast.TypedefDecl
+	var bank dmlast.ObjectDecl
+	var param dmlast.ParamDecl
+	var meth dmlast.MethodDecl
+	var cnst dmlast.ConstantDecl
+	var td dmlast.TypedefDecl
 
 	dmlast.Inspect(f, func(n dmlast.Node) bool {
 		switch node := n.(type) {
-		case *dmlast.ObjectDecl:
+		case dmlast.ObjectDecl:
 			bank = node
-		case *dmlast.ParamDecl:
+		case dmlast.ParamDecl:
 			param = node
-		case *dmlast.MethodDecl:
+		case dmlast.MethodDecl:
 			meth = node
-		case *dmlast.ConstantDecl:
+		case dmlast.ConstantDecl:
 			cnst = node
-		case *dmlast.TypedefDecl:
+		case dmlast.TypedefDecl:
 			td = node
 		}
 		return true
 	})
 
-	if bank == nil || bank.Doc == nil {
+	if bank == nil || bank.Doc() == nil {
 		t.Fatal("expected bank Doc comment")
 	}
-	docTxt := bank.Doc.Text()
+	docTxt := bank.Doc().Text()
 	if strings.Contains(docTxt, "detached") {
 		t.Fatalf("detached comment before blank line leaked: %q", docTxt)
 	}
@@ -71,26 +71,26 @@ func TestDocCommentAttachment(t *testing.T) {
 		t.Fatalf("expected contiguous multi-comment Doc, got %q", docTxt)
 	}
 
-	if param == nil || param.Doc == nil ||
-		!strings.Contains(param.Doc.Text(), "trailing should not be stolen") {
+	if param == nil || param.Doc() == nil ||
+		!strings.Contains(param.Doc().Text(), "trailing should not be stolen") {
 		t.Fatalf("expected param Doc, got %+v", param)
 	}
-	if meth == nil || meth.Doc == nil ||
-		strings.Contains(meth.Doc.Text(), "sticky p comment") {
+	if meth == nil || meth.Doc() == nil ||
+		strings.Contains(meth.Doc().Text(), "sticky p comment") {
 		t.Fatalf(
 			"method should not steal sticky comment from param line, got %q",
-			meth.Doc.Text(),
+			meth.Doc().Text(),
 		)
 	}
-	if !strings.Contains(meth.Doc.Text(), "method doc") {
-		t.Fatalf("expected method doc, got %q", meth.Doc.Text())
+	if !strings.Contains(meth.Doc().Text(), "method doc") {
+		t.Fatalf("expected method doc, got %q", meth.Doc().Text())
 	}
-	if cnst == nil || cnst.Doc == nil ||
-		!strings.Contains(cnst.Doc.Text(), "constant doc") {
+	if cnst == nil || cnst.Doc() == nil ||
+		!strings.Contains(cnst.Doc().Text(), "constant doc") {
 		t.Fatalf("expected constant doc, got %+v", cnst)
 	}
-	if td == nil || td.Doc == nil ||
-		!strings.Contains(td.Doc.Text(), "typedef doc") {
+	if td == nil || td.Doc() == nil ||
+		!strings.Contains(td.Doc().Text(), "typedef doc") {
 		t.Fatalf("expected typedef doc, got %+v", td)
 	}
 }

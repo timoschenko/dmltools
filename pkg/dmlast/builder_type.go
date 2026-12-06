@@ -8,7 +8,7 @@ import (
 	"github.com/timoschenko/dmltools/pkg/dmlex"
 )
 
-func (b *builder) buildCvarDecls(cvar dmlex.ICvarDeclContext) []*FieldVar {
+func (b *builder) buildCvarDecls(cvar dmlex.ICvarDeclContext) []FieldVar {
 	if cvar == nil {
 		return nil
 	}
@@ -19,7 +19,7 @@ func (b *builder) buildCvarDecls(cvar dmlex.ICvarDeclContext) []*FieldVar {
 	if cvar.Cdecl_list() != nil {
 		cdecls = append(cdecls, cvar.Cdecl_list().AllCdecl()...)
 	}
-	out := make([]*FieldVar, 0, len(cdecls))
+	out := make([]FieldVar, 0, len(cdecls))
 	for _, cd := range cdecls {
 		if fv := b.buildCdecl(cd); fv != nil {
 			out = append(out, fv)
@@ -28,12 +28,12 @@ func (b *builder) buildCvarDecls(cvar dmlex.ICvarDeclContext) []*FieldVar {
 	return out
 }
 
-func (b *builder) buildCdeclList(list dmlex.ICdecl_listContext) []*FieldVar {
+func (b *builder) buildCdeclList(list dmlex.ICdecl_listContext) []FieldVar {
 	if list == nil {
 		return nil
 	}
 	raw := list.AllCdecl()
-	out := make([]*FieldVar, 0, len(raw))
+	out := make([]FieldVar, 0, len(raw))
 	for _, cd := range raw {
 		if fv := b.buildCdecl(cd); fv != nil {
 			out = append(out, fv)
@@ -42,7 +42,7 @@ func (b *builder) buildCdeclList(list dmlex.ICdecl_listContext) []*FieldVar {
 	return out
 }
 
-func (b *builder) buildCdecl(cd dmlex.ICdeclContext) *FieldVar {
+func (b *builder) buildCdecl(cd dmlex.ICdeclContext) *fieldVar {
 	if cd == nil {
 		return nil
 	}
@@ -52,13 +52,13 @@ func (b *builder) buildCdecl(cd dmlex.ICdeclContext) *FieldVar {
 		cd.Cdecl_qualifier_ident_array_func(),
 	)
 	if baseType == nil {
-		baseType = &BadType{NodeSpan: sp}
+		baseType = &badType{nodeSpan: sp}
 	}
 	if cd.CONST() != nil {
-		baseType = &QualifiedType{
-			Const:    true,
-			Elem:     baseType,
-			NodeSpan: sp,
+		baseType = &qualifiedType{
+			isConst:  true,
+			elem:     baseType,
+			nodeSpan: sp,
 		}
 	}
 
@@ -71,12 +71,12 @@ func (b *builder) buildCdecl(cd dmlex.ICdeclContext) *FieldVar {
 		name = implicitIdent
 	}
 
-	return &FieldVar{
-		Name:     name,
-		Type:     finalType,
-		IsConst:  isConst,
-		IsFunc:   isFunc,
-		NodeSpan: sp,
+	return &fieldVar{
+		name:     name,
+		typ:      finalType,
+		isConst:  isConst,
+		isFunc:   isFunc,
+		nodeSpan: sp,
 	}
 }
 
@@ -87,13 +87,13 @@ func (b *builder) buildCtypedecl(ct dmlex.ICtypedeclContext) TypeExpr {
 	sp := b.ruleSpan(ct)
 	baseType, _ := b.buildBasetypeWithImplicitIdent(ct.Basetype(), nil)
 	if baseType == nil {
-		baseType = &BadType{NodeSpan: sp}
+		baseType = &badType{nodeSpan: sp}
 	}
 	if ct.CONST() != nil {
-		baseType = &QualifiedType{
-			Const:    true,
-			Elem:     baseType,
-			NodeSpan: sp,
+		baseType = &qualifiedType{
+			isConst:  true,
+			elem:     baseType,
+			nodeSpan: sp,
 		}
 	}
 	return b.applyCtypedeclPtr(baseType, ct.Ctypedecl_ptr())
@@ -112,15 +112,15 @@ func (b *builder) applyCtypedeclPtr(
 		case antlr.TerminalNode:
 			switch dmlex.GetTokenType(node.GetSymbol()) {
 			case dmlex.TokenMul:
-				cur = &PointerType{
-					Elem:     cur,
-					NodeSpan: b.tokSpan(node.GetSymbol()),
+				cur = &pointerType{
+					elem:     cur,
+					nodeSpan: b.tokSpan(node.GetSymbol()),
 				}
 			case dmlex.TokenConst:
-				cur = &QualifiedType{
-					Const:    true,
-					Elem:     cur,
-					NodeSpan: b.tokSpan(node.GetSymbol()),
+				cur = &qualifiedType{
+					isConst:  true,
+					elem:     cur,
+					nodeSpan: b.tokSpan(node.GetSymbol()),
 				}
 			}
 		case dmlex.ICtypedecl_simpleContext:
@@ -135,25 +135,25 @@ func (b *builder) applyCtypedeclPtr(
 func (b *builder) buildBasetypeWithImplicitIdent(
 	bt dmlex.IBasetypeContext,
 	q dmlex.ICdecl_qualifier_ident_array_funcContext,
-) (TypeExpr, *Ident) {
+) (TypeExpr, Ident) {
 	if bt == nil {
 		return nil, nil
 	}
 	sp := b.ruleSpan(bt)
 	switch {
 	case bt.SEQUENCE() != nil:
-		var tmpl *Ident
+		var tmpl Ident
 		if su := bt.Signed_or_unsigned_typeident(); su != nil &&
 			su.Typeident() != nil {
 			tmpl = b.identFromRule(su.Typeident())
 		}
-		return &SequenceType{Template: tmpl, NodeSpan: sp}, nil
+		return &sequenceType{template: tmpl, nodeSpan: sp}, nil
 	case bt.HOOK() != nil:
-		var params []*FieldVar
+		var params []FieldVar
 		if bt.Cdecl_list() != nil {
 			params = b.buildCdeclList(bt.Cdecl_list())
 		}
-		return &HookType{Params: params, NodeSpan: sp}, nil
+		return &hookType{params: params, nodeSpan: sp}, nil
 	case bt.Signed_or_unsigned_typeident() != nil:
 		hasDeclIdent := q != nil && b.hasIdentInQIAF(q)
 		return b.buildSignedOrUnsignedType(
@@ -171,20 +171,20 @@ func (b *builder) buildBasetypeWithImplicitIdent(
 	case bt.Typeof() != nil:
 		return b.buildTypeofType(bt.Typeof()), nil
 	default:
-		return &BadType{NodeSpan: sp}, nil
+		return &badType{nodeSpan: sp}, nil
 	}
 }
 
 func (b *builder) buildSignedOrUnsignedType(
 	su dmlex.ISigned_or_unsigned_typeidentContext,
 	allowImplicitVar bool,
-) (*NamedType, *Ident) {
+) (TypeExpr, Ident) {
 	if su == nil {
 		return nil, nil
 	}
 	sp := b.ruleSpan(su)
 	var sign string
-	var signSpan Span
+	signSpan := InvalidSpan
 	signTokIdx := -1
 
 	if su.UNSIGNED() != nil {
@@ -199,24 +199,24 @@ func (b *builder) buildSignedOrUnsignedType(
 
 	ti := su.Typeident()
 	if ti == nil {
-		return &NamedType{
-			Sign:       sign,
-			SignSpan:   signSpan,
-			SignTokIdx: signTokIdx,
-			IsBuiltin:  sign != "",
-			NodeSpan:   sp,
+		return &namedType{
+			sign:       sign,
+			signSpan:   signSpan,
+			signTokIdx: signTokIdx,
+			isBuiltin:  sign != "",
+			nodeSpan:   sp,
 		}, nil
 	}
 
 	// DML allows `unsigned x;` where ANTLR parses `x` as `typeident -> ident`.
 	if allowImplicitVar && sign != "" && ti.Ident() != nil {
 		implicitName := b.buildIdent(ti.Ident())
-		return &NamedType{
-			Sign:       sign,
-			SignSpan:   signSpan,
-			SignTokIdx: signTokIdx,
-			IsBuiltin:  true,
-			NodeSpan:   signSpan,
+		return &namedType{
+			sign:       sign,
+			signSpan:   signSpan,
+			signTokIdx: signTokIdx,
+			isBuiltin:  true,
+			nodeSpan:   signSpan,
 		}, implicitName
 	}
 
@@ -224,29 +224,29 @@ func (b *builder) buildSignedOrUnsignedType(
 	isBuiltin := false
 	if ti.Ident() == nil && ti.REGISTER() == nil {
 		isBuiltin = true
-	} else if nameIdent != nil && IsBuiltinTypeName(nameIdent.Name) {
+	} else if nameIdent != nil && IsBuiltinTypeName(nameIdent.Name()) {
 		isBuiltin = true
 	}
 
-	return &NamedType{
-		Sign:       sign,
-		SignSpan:   signSpan,
-		SignTokIdx: signTokIdx,
-		Name:       nameIdent,
-		IsBuiltin:  isBuiltin,
-		NodeSpan:   sp,
+	return &namedType{
+		sign:       sign,
+		signSpan:   signSpan,
+		signTokIdx: signTokIdx,
+		name:       nameIdent,
+		isBuiltin:  isBuiltin,
+		nodeSpan:   sp,
 	}, nil
 }
 
-func (b *builder) buildStructType(st dmlex.IStructContext) *StructType {
+func (b *builder) buildStructType(st dmlex.IStructContext) TypeExpr {
 	if st == nil {
 		return nil
 	}
-	var tag *Ident
+	var tag Ident
 	if st.Ident() != nil {
 		tag = b.buildIdent(st.Ident())
 	}
-	var fields []*FieldVar
+	var fields []FieldVar
 	for _, sd := range st.AllStructDecls() {
 		if sd == nil || sd.Cdecl() == nil {
 			continue
@@ -255,29 +255,29 @@ func (b *builder) buildStructType(st dmlex.IStructContext) *StructType {
 		if fv == nil {
 			continue
 		}
-		fv.NodeSpan = b.ruleSpan(sd)
+		fv.nodeSpan = b.ruleSpan(sd)
 		if sd.Expression() != nil {
-			fv.BitWidth = b.buildExprOrNil(sd.Expression())
+			fv.bitWidth = b.buildExprOrNil(sd.Expression())
 		}
 		fields = append(fields, fv)
 	}
-	return &StructType{
-		Tag:      tag,
-		HasBody:  st.LBRACE() != nil,
-		Fields:   fields,
-		NodeSpan: b.ruleSpan(st),
+	return &structType{
+		tag:      tag,
+		hasBody:  st.LBRACE() != nil,
+		fields:   fields,
+		nodeSpan: b.ruleSpan(st),
 	}
 }
 
-func (b *builder) buildUnionType(un dmlex.IUnionContext) *UnionType {
+func (b *builder) buildUnionType(un dmlex.IUnionContext) TypeExpr {
 	if un == nil {
 		return nil
 	}
-	var tag *Ident
+	var tag Ident
 	if un.Ident() != nil {
 		tag = b.buildIdent(un.Ident())
 	}
-	var fields []*FieldVar
+	var fields []FieldVar
 	for _, sd := range un.AllStructDecls() {
 		if sd == nil || sd.Cdecl() == nil {
 			continue
@@ -286,36 +286,36 @@ func (b *builder) buildUnionType(un dmlex.IUnionContext) *UnionType {
 		if fv == nil {
 			continue
 		}
-		fv.NodeSpan = b.ruleSpan(sd)
+		fv.nodeSpan = b.ruleSpan(sd)
 		if sd.Expression() != nil {
-			fv.BitWidth = b.buildExprOrNil(sd.Expression())
+			fv.bitWidth = b.buildExprOrNil(sd.Expression())
 		}
 		fields = append(fields, fv)
 	}
-	return &UnionType{
-		Tag:      tag,
-		HasBody:  un.LBRACE() != nil,
-		Fields:   fields,
-		NodeSpan: b.ruleSpan(un),
+	return &unionType{
+		tag:      tag,
+		hasBody:  un.LBRACE() != nil,
+		fields:   fields,
+		nodeSpan: b.ruleSpan(un),
 	}
 }
 
-func (b *builder) buildLayoutType(lay dmlex.ILayoutContext) *LayoutType {
+func (b *builder) buildLayoutType(lay dmlex.ILayoutContext) TypeExpr {
 	if lay == nil {
 		return nil
 	}
 	var endian Expr
 	if lay.STRING_LITERAL() != nil {
 		if tok := lay.STRING_LITERAL().GetSymbol(); tok != nil {
-			endian = &BasicLit{
-				Kind:     TokenStringLiteral,
-				Value:    tok.GetText(),
-				TokIdx:   b.mapTokIdx(tok),
-				NodeSpan: b.tokSpan(tok),
+			endian = &basicLit{
+				kind:     TokenStringLiteral,
+				value:    tok.GetText(),
+				tokIdx:   b.mapTokIdx(tok),
+				nodeSpan: b.tokSpan(tok),
 			}
 		}
 	}
-	var fields []*FieldVar
+	var fields []FieldVar
 	for _, ld := range lay.AllLayoutDecls() {
 		if ld == nil || ld.Cdecl() == nil {
 			continue
@@ -324,34 +324,34 @@ func (b *builder) buildLayoutType(lay dmlex.ILayoutContext) *LayoutType {
 		if fv == nil {
 			continue
 		}
-		fv.NodeSpan = b.ruleSpan(ld)
+		fv.nodeSpan = b.ruleSpan(ld)
 		fields = append(fields, fv)
 	}
-	return &LayoutType{
-		Endian:   endian,
-		Fields:   fields,
-		NodeSpan: b.ruleSpan(lay),
+	return &layoutType{
+		endian:   endian,
+		fields:   fields,
+		nodeSpan: b.ruleSpan(lay),
 	}
 }
 
 func (b *builder) buildBitfieldsType(
 	bf dmlex.IBitfieldsContext,
-) *BitfieldsType {
+) TypeExpr {
 	if bf == nil {
 		return nil
 	}
 	var width Expr
 	if bf.INTEGER_LITERAL() != nil {
 		if tok := bf.INTEGER_LITERAL().GetSymbol(); tok != nil {
-			width = &BasicLit{
-				Kind:     TokenIntegerLiteral,
-				Value:    tok.GetText(),
-				TokIdx:   b.mapTokIdx(tok),
-				NodeSpan: b.tokSpan(tok),
+			width = &basicLit{
+				kind:     TokenIntegerLiteral,
+				value:    tok.GetText(),
+				tokIdx:   b.mapTokIdx(tok),
+				nodeSpan: b.tokSpan(tok),
 			}
 		}
 	}
-	var fields []*FieldVar
+	var fields []FieldVar
 	for _, bd := range bf.AllBitfields_decls() {
 		if bd == nil || bd.Cdecl() == nil {
 			continue
@@ -360,26 +360,26 @@ func (b *builder) buildBitfieldsType(
 		if fv == nil {
 			continue
 		}
-		fv.NodeSpan = b.ruleSpan(bd)
+		fv.nodeSpan = b.ruleSpan(bd)
 		if bd.BitrangeDecl() != nil {
-			fv.Bitrange = b.buildBitrange(bd.BitrangeDecl())
+			fv.bitrange = b.buildBitrange(bd.BitrangeDecl())
 		}
 		fields = append(fields, fv)
 	}
-	return &BitfieldsType{
-		Width:    width,
-		Fields:   fields,
-		NodeSpan: b.ruleSpan(bf),
+	return &bitfieldsType{
+		width:    width,
+		fields:   fields,
+		nodeSpan: b.ruleSpan(bf),
 	}
 }
 
-func (b *builder) buildTypeofType(to dmlex.ITypeofContext) *TypeofType {
+func (b *builder) buildTypeofType(to dmlex.ITypeofContext) TypeExpr {
 	if to == nil {
 		return nil
 	}
-	return &TypeofType{
-		Expr:     b.buildTypeofExpr(to.TypeofExpr()),
-		NodeSpan: b.ruleSpan(to),
+	return &typeofType{
+		expr:     b.buildTypeofExpr(to.TypeofExpr()),
+		nodeSpan: b.ruleSpan(to),
 	}
 }
 
@@ -391,7 +391,7 @@ func (b *builder) hasIdentInQIAF(
 
 func (b *builder) findIdentInIAF(
 	iaf dmlex.ICdecl_ident_array_funcContext,
-) *Ident {
+) Ident {
 	switch node := iaf.(type) {
 	case *dmlex.CdeclIdentContext:
 		return b.buildIdent(node.Ident())
@@ -414,7 +414,7 @@ func (b *builder) applyQIAF(
 	base TypeExpr,
 	baseConst bool,
 	q dmlex.ICdecl_qualifier_ident_array_funcContext,
-) (name *Ident, typ TypeExpr, isConst bool, isFunc bool) {
+) (name Ident, typ TypeExpr, isConst bool, isFunc bool) {
 	if q == nil {
 		return nil, base, baseConst, false
 	}
@@ -430,22 +430,22 @@ func (b *builder) applyQIAF(
 		switch {
 		case tq.CONST() != nil:
 			constAfterLastMul = true
-			cur = &QualifiedType{
-				Const:    true,
-				Elem:     cur,
-				NodeSpan: b.ruleSpan(tq),
+			cur = &qualifiedType{
+				isConst:  true,
+				elem:     cur,
+				nodeSpan: b.ruleSpan(tq),
 			}
 		case tq.MUL() != nil:
 			seenMul = true
 			constAfterLastMul = false
-			cur = &PointerType{
-				Elem:     cur,
-				NodeSpan: b.ruleSpan(tq),
+			cur = &pointerType{
+				elem:     cur,
+				nodeSpan: b.ruleSpan(tq),
 			}
 		case tq.VECT() != nil:
-			cur = &VectType{
-				Elem:     cur,
-				NodeSpan: b.ruleSpan(tq),
+			cur = &vectType{
+				elem:     cur,
+				nodeSpan: b.ruleSpan(tq),
 			}
 		}
 	}
@@ -473,7 +473,7 @@ func (b *builder) applyQIAF(
 func (b *builder) applyIAF(
 	elem TypeExpr,
 	iaf dmlex.ICdecl_ident_array_funcContext,
-) (*Ident, TypeExpr) {
+) (Ident, TypeExpr) {
 	if iaf == nil {
 		return nil, elem
 	}
@@ -489,15 +489,15 @@ func (b *builder) applyIAF(
 			lenText = node.Expression().GetText()
 			lenExpr = b.buildExprOrNil(node.Expression())
 		}
-		wrapped := &ArrayType{
-			Elem:     elem,
-			Len:      lenExpr,
-			LenText:  lenText,
-			NodeSpan: b.ruleSpan(node),
+		wrapped := &arrayType{
+			elem:     elem,
+			length:   lenExpr,
+			lenText:  lenText,
+			nodeSpan: b.ruleSpan(node),
 		}
 		return b.applyIAF(wrapped, node.Cdecl_ident_array_func())
 	case *dmlex.CdeclFuncArgsContext:
-		var params []*FieldVar
+		var params []FieldVar
 		var variadic bool
 		if v := node.Cdecl_list_variadic(); v != nil {
 			if v.ELLIPSIS() != nil {
@@ -507,11 +507,11 @@ func (b *builder) applyIAF(
 				params = b.buildCdeclList(v.Cdecl_list())
 			}
 		}
-		wrapped := &FuncType{
-			Elem:     elem,
-			Params:   params,
-			Variadic: variadic,
-			NodeSpan: b.ruleSpan(node),
+		wrapped := &funcType{
+			elem:     elem,
+			params:   params,
+			variadic: variadic,
+			nodeSpan: b.ruleSpan(node),
 		}
 		return b.applyIAF(wrapped, node.Cdecl_ident_array_func())
 	case *dmlex.CdeclFuncIdentContext:

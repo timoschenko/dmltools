@@ -43,8 +43,8 @@ func TestWalkFunc(t *testing.T) {
 	}, "\n") + "\n"
 
 	f := dmlast.ParseString("walk.dml", code, dmlast.ParseFull)
-	if f.HasSyntaxErrors {
-		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics)
+	if f.HasSyntaxErrors() {
+		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics())
 	}
 
 	var enters, exits int
@@ -52,7 +52,7 @@ func TestWalkFunc(t *testing.T) {
 		f,
 		func(n dmlast.Node) bool {
 			enters++
-			if _, isBank := n.(*dmlast.ObjectDecl); isBank {
+			if _, isBank := n.(dmlast.ObjectDecl); isBank {
 				return false
 			}
 			return true

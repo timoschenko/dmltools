@@ -4,13 +4,30 @@
 package dmlast
 
 // ArrayType represents a fixed-size C array declarator `Elem[Len]`.
-type ArrayType struct {
-	Elem     TypeExpr
-	Len      Expr
-	LenText  string
-	NodeSpan Span
+type ArrayType interface {
+	WrappedType
+	Len() Expr
+	LenText() string
+	arrayTypeNode()
 }
 
+type arrayType struct {
+	elem     TypeExpr
+	length   Expr
+	lenText  string
+	nodeSpan Span
+}
+
+func (*arrayType) node()          {}
+func (*arrayType) typeNode()      {}
+func (*arrayType) arrayTypeNode() {}
+
+// Kind returns KindArrayType.
+func (*arrayType) Kind() NodeKind { return KindArrayType }
+
 // Span returns the source span of the array type.
-func (a *ArrayType) Span() Span { return a.NodeSpan }
-func (*ArrayType) typeNode()    {}
+func (a *arrayType) Span() Span { return a.nodeSpan }
+
+func (a *arrayType) Elem() TypeExpr  { return a.elem }
+func (a *arrayType) Len() Expr       { return a.length }
+func (a *arrayType) LenText() string { return a.lenText }

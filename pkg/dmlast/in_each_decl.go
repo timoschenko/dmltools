@@ -4,15 +4,35 @@
 package dmlast
 
 // InEachDecl represents an `in each <templates> { ... }` block.
-type InEachDecl struct {
-	Doc           *CommentGroup
-	Templates     []*Ident
-	Paren         bool
-	TemplatesSpan Span
-	Body          []Decl
-	NodeSpan      Span
+type InEachDecl interface {
+	Templated
+	DeclContainer
+	HasParen() bool
+	TemplatesSpan() Span
+	inEachDeclNode()
 }
 
+type inEachDecl struct {
+	doc           CommentGroup
+	templates     []Ident
+	paren         bool
+	templatesSpan Span
+	decls         []Decl
+	nodeSpan      Span
+}
+
+func (*inEachDecl) node()           {}
+func (*inEachDecl) declNode()       {}
+func (*inEachDecl) inEachDeclNode() {}
+
+// Kind returns KindInEachDecl.
+func (*inEachDecl) Kind() NodeKind { return KindInEachDecl }
+
 // Span returns the source span of the `in each` block.
-func (i *InEachDecl) Span() Span { return i.NodeSpan }
-func (*InEachDecl) declNode()    {}
+func (i *inEachDecl) Span() Span { return i.nodeSpan }
+
+func (i *inEachDecl) Doc() CommentGroup   { return i.doc }
+func (i *inEachDecl) Templates() []Ident  { return i.templates }
+func (i *inEachDecl) HasParen() bool      { return i.paren }
+func (i *inEachDecl) TemplatesSpan() Span { return i.templatesSpan }
+func (i *inEachDecl) Decls() []Decl       { return i.decls }

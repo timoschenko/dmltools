@@ -4,11 +4,25 @@
 package dmlast
 
 // AssertStmt represents an `assert cond;` statement.
-type AssertStmt struct {
-	Cond     Expr
-	NodeSpan Span
+type AssertStmt interface {
+	Stmt
+	Cond() Expr
+	assertStmtNode()
 }
 
+type assertStmt struct {
+	cond     Expr
+	nodeSpan Span
+}
+
+func (*assertStmt) node()           {}
+func (*assertStmt) stmtNode()       {}
+func (*assertStmt) assertStmtNode() {}
+
+// Kind returns KindAssertStmt.
+func (*assertStmt) Kind() NodeKind { return KindAssertStmt }
+
 // Span returns the source span of the assert statement.
-func (a *AssertStmt) Span() Span { return a.NodeSpan }
-func (*AssertStmt) stmtNode()    {}
+func (a *assertStmt) Span() Span { return a.nodeSpan }
+
+func (a *assertStmt) Cond() Expr { return a.cond }

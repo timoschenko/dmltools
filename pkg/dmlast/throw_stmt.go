@@ -4,10 +4,21 @@
 package dmlast
 
 // ThrowStmt represents a `throw;` statement.
-type ThrowStmt struct {
-	NodeSpan Span
+type ThrowStmt interface {
+	Stmt
+	throwStmtNode()
 }
 
+type throwStmt struct {
+	nodeSpan Span
+}
+
+func (*throwStmt) node()          {}
+func (*throwStmt) stmtNode()      {}
+func (*throwStmt) throwStmtNode() {}
+
+// Kind returns KindThrowStmt.
+func (*throwStmt) Kind() NodeKind { return KindThrowStmt }
+
 // Span returns the source span of the throw statement.
-func (t *ThrowStmt) Span() Span { return t.NodeSpan }
-func (*ThrowStmt) stmtNode()    {}
+func (t *throwStmt) Span() Span { return t.nodeSpan }

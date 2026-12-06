@@ -7,29 +7,44 @@ import "strings"
 
 // CommentGroup represents a sequence of comments with no other tokens and no
 // empty lines between them.
-type CommentGroup struct {
-	List []*Comment
+type CommentGroup interface {
+	Node
+	List() []Comment
+	Text() string
+	commentGroupNode()
 }
 
+type commentGroup struct {
+	list []Comment
+}
+
+func (*commentGroup) node()             {}
+func (*commentGroup) commentGroupNode() {}
+
+// Kind returns KindCommentGroup.
+func (*commentGroup) Kind() NodeKind { return KindCommentGroup }
+
 // Span returns the source span covering all comments in the group.
-func (g *CommentGroup) Span() Span {
-	if g == nil || len(g.List) == 0 {
+func (g *commentGroup) Span() Span {
+	if len(g.list) == 0 {
 		return InvalidSpan
 	}
 	return Span{
-		Start: g.List[0].NodeSpan.Start,
-		End:   g.List[len(g.List)-1].NodeSpan.End,
+		start: g.list[0].Span().Start(),
+		end:   g.list[len(g.list)-1].Span().End(),
 	}
 }
 
+func (g *commentGroup) List() []Comment { return g.list }
+
 // Text returns the concatenated comment texts joined by newlines.
-func (g *CommentGroup) Text() string {
-	if g == nil || len(g.List) == 0 {
+func (g *commentGroup) Text() string {
+	if len(g.list) == 0 {
 		return ""
 	}
-	parts := make([]string, len(g.List))
-	for i, c := range g.List {
-		parts[i] = c.Text
+	parts := make([]string, len(g.list))
+	for i, c := range g.list {
+		parts[i] = c.Text()
 	}
 	return strings.Join(parts, "\n")
 }
