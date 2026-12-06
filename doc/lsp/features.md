@@ -55,9 +55,9 @@ device legacy_dev;
 
 ## 2. Go to Definition
 
-Triggering **Go to Definition** in your editor resolves DML identifiers,
-dotted member paths, hierarchy keywords, templates,
-and `import` statements across the current file and imported files.
+Triggering **Go to Definition** (`textDocument/definition`) in your editor resolves DML identifiers,
+dotted and arrow member paths, composite fields, hierarchy keywords, templates, `in each` members,
+and `import` statements across the current file, imported files, and sibling-imported files in the same compilation unit.
 
 ### Navigating `import` Statements
 
@@ -77,9 +77,11 @@ import "common/helpers.dml"; // Go to Definition opens common/helpers.dml
 
 1. **`./` paths** (e.g., `import "./local.dml";`): Resolved strictly relative to the directory of the file containing the `import`.
 2. **`../` paths** (e.g., `import "../shared.dml";`): Checked relative to the importing file's directory first; if not found, falls back to the search order below.
-3. **Bare paths** (e.g., `import "dml-builtins.dml";` or `import "sub/defs.dml";`): Searched in order across the importing file's directory and the primary workspace root:
+3. **Bare paths** (e.g., `import "dml-builtins.dml";` or `import "sub/defs.dml";`): Searched in order across the importing file's directory, per-file configured `dmlsp.include` directories (ordered from less-specific to more-specific matching wildcard rules), and the primary workspace root:
    - `<importing_file_dir>/1.4/<path>`
    - `<importing_file_dir>/<path>`
+   - `<include_dir>/1.4/<path>` *(for each matching `dmlsp.include` directory)*
+   - `<include_dir>/<path>`
    - `<workspace_root>/1.4/<path>`
    - `<workspace_root>/<path>`
 
@@ -167,13 +169,48 @@ The following DML declarations are indexed and navigable within their lexical, o
 
 ### Cross-File & Unsaved Buffer Resolution
 
-`dmlsp` follows both direct and transitive `import` chains (with cycle detection so circular imports terminate cleanly).
-- If an imported file is **open in your editor**, `dmlsp` resolves definitions against your live, unsaved in-memory edits.
-- If an imported file is **not open**, `dmlsp` automatically reads it from disk.
+`dmlsp` follows both direct and transitive `import` chains (with cycle detection so circular imports terminate cleanly), as well as sibling files that share an importing device compilation unit (for example, when `device.dml` imports both `defs.dml` and `impl.dml`), while keeping unrelated devices isolated.
+- If a target file is **open in your editor**, `dmlsp` resolves definitions against your live, unsaved in-memory edits.
+- If a target file is **not open**, `dmlsp` automatically reads it from disk.
+
+### Composite Structs, Nested Block Scopes & `in each`
+
+- **Composite Types & Designated Initializers**: Dotted/arrow chains and designated initializers (`s.field`, `p->field`, `{ .field = 1 }`) resolve member fields on `struct`, `union`, `layout`, and `bitfields` types, including `typedef` aliases and `typeof(...)` expressions.
+- **Scoped `in each` Resolution**: Members and templates declared inside `in each <templates> { ... }` blocks resolve for objects matching those templates within the enclosing scope without leaking onto non-matching objects.
+- **Lexical Block Scoping**: Local variables inside nested `{ ... }` blocks follow block-level lexical scoping rather than sharing a flat method scope.
+- **`default()` Calls**: Jumping from `default(...)` inside an overriding method navigates to the overridden template method.
 
 ---
 
-## 3. Semantic Tokens Highlighting
+## 3. Go to Declaration, Type Definition, Implementation & References
+
+### Go to Declaration (`textDocument/declaration`)
+
+- **Template Methods & Parameters**: When invoked on an overriding method/param or a call/access site, jumps to the root-most abstract declaration (`shared method m();`, `param p;`, `param p : uint32;`) or `default` declaration in the template hierarchy.
+- **Forward & `extern` Declarations**: Navigates from `struct` / `typedef` / `extern` definitions or usages to `extern` / forward declarations when present.
+- **Fallback**: If no separate abstract/forward declaration exists (e.g., local variables, constants, standalone methods), falls back to the symbol's definition.
+
+### Go to Type Definition (`textDocument/typeDefinition`)
+
+- **Typed Declarations & Expressions**: Navigates from variables, method parameters/return values, typed `param`s, `extern`s, composite fields, `after h -> (arg)` hook bindings, `foreach`/`select` `each T` variables, `sequence(T)`, and `typeof(...)` expressions to the underlying `typedef`, `struct`, `union`, inline composite (`layout`/`bitfields`), or `template`. Built-in primitive types (`int`, `uint32`, `bool`, etc.) return no target.
+- **DML Objects & Templates**: Triggering Go to Type Definition on a DML object (`bank`, `register`, `field`, etc., or `this`/`parent`/`dev`) navigates to all templates applied to that object.
+
+### Go to Implementation (`textDocument/implementation`)
+
+Discovers candidate `.dml` files on demand across the workspace (respecting `.gitignore` and open unsaved buffers) and resolves transitively:
+- **Templates**: Navigating from a `template` declaration, `is <template>`, `in each <template>`, `sequence(<template>)`, or `each <template>` finds all sub-templates, objects (`is`, body `is ...;`, `device`), and `in each` blocks implementing that template.
+- **Template Methods & Parameters**: Finds all overriding `method` and `param` definitions across transitive implementers of the owning template.
+- **Interfaces**: Navigating from an `interface <name>` object finds all matching `implement <name> { ... }` blocks across the compilation unit.
+
+### Find All References (`textDocument/references`)
+
+- **Workspace-Wide & Lexical Fast Path**: Method/block-local variables and parameters are searched within the current file only; workspace-visible symbols, templates, objects, types, composite fields, and `import` paths are searched across `.gitignore`-filtered workspace `.dml` files and open buffers within the symbol's compilation unit(s).
+- **Template Member Families**: Searching references on a template `method` or `param` (whether triggered on the base template declaration, an override, or a call/access site) groups the base declaration and all overrides into a single reference family.
+- **`includeDeclaration`**: Includes declarations and overrides when `includeDeclaration` is `true`, and excludes them when `false`.
+
+---
+
+## 4. Semantic Tokens Highlighting
 
 `dmlsp` advertises `semanticTokensProvider` (`full: true`, `range: true`) and serves both `textDocument/semanticTokens/full` and `textDocument/semanticTokens/range` requests (incremental `full/delta` is not supported).
 
@@ -208,7 +245,7 @@ Token modifiers emitted in bitmask form: `declaration`, `definition`, `readonly`
 
 ---
 
-## 4. Document Symbols (Outline & Breadcrumbs)
+## 5. Document Symbols (Outline & Breadcrumbs)
 
 `dmlsp` advertises `documentSymbolProvider: true` and serves `textDocument/documentSymbol` requests by emitting a hierarchical `DocumentSymbol` tree for editor Outline views, Quick Open / Go-to-Symbol (`@`), and Breadcrumbs.
 
@@ -245,13 +282,11 @@ Token modifiers emitted in bitmask form: `declaration`, `definition`, `readonly`
 
 ---
 
-## 5. Known Limitations
+## 6. Known Limitations
 
-- **Single Target Location**: Go to Definition returns at most one target location. When a `param` or `default method` is declared in a template and overridden in an object, navigating to it resolves to the highest-precedence definition in scope order rather than offering a list of all overrides.
-- **Import Search Directories**: `dmlsp` searches only the importing file's directory and the primary workspace root (plus their `1.4/` subdirectories). Additional external include paths (such as custom `-I` directories outside the workspace) cannot currently be configured.
-- **`in each` Statements**: Member declarations inside `in each` blocks are not indexed for member Go to Definition resolution (though `in each <template>` template names are highlighted semantically).
+- **Compile-Time Defines (`-D`) & `#if` Evaluation**: `dmlsp.define` entries are parsed, validated, and resolved via `pkg/lsp`, but `dmlsp` does not yet evaluate `#if` / `#else` preprocessor conditions using those defines; both branches continue to be indexed syntactically.
+- **External Include Discovery Boundary**: Workspace-wide features (`textDocument/implementation`, `textDocument/references`) scan `.dml` files under `workspaceRoot` plus transitive imports discovered through configured `dmlsp.include` paths, rather than scanning every file inside external `-I` directories eagerly.
 - **Embedded C Blocks (`%{ ... %}`)**: Symbols defined inside `header %{ ... %}` and `footer %{ ... %}` C blocks are not indexed for navigation and are left untokenized by semantic highlighting.
 - **Same-File Scope for Semantic Tokens**: Semantic tokens resolve symbols and template inheritance within the current file only without following cross-file `import` statements; unresolved bare calls default to `function`, unresolved member calls to `method`, unresolved member accesses to `property`, and unresolved bare identifiers remain untokenized.
 - **DML 1.2 Highlighting Fallback**: Files declaring `dml 1.2;` keep the lexer-baseline semantic tokens only without DML 1.4 AST refinement.
-- **Flat Method Scope for Locals**: Local variables declared inside nested `{ ... }` blocks within the same method share a single method-level scope; if two nested blocks declare local variables with the same name, navigation resolves to the last declaration in that method.
-- **Buffers with Active Syntax Errors**: When a file currently contains syntax errors, Go to Definition relies on a best-effort partial parse of the current buffer, so symbols after the syntax error may fail to resolve until the error is fixed, while Semantic Tokens retain lexer-baseline tokens across broken regions.
+- **Buffers with Active Syntax Errors**: When a file currently contains syntax errors, navigation relies on a best-effort partial parse and line-based fallback, so symbols after the syntax error may fail to resolve until the error is fixed, while Semantic Tokens retain lexer-baseline tokens across broken regions.

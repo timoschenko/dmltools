@@ -29,6 +29,7 @@ func TestExpressionsAndStatementsLowering(t *testing.T) {
 		"    foreach item in (each t in (dev)) { continue; }",
 		"    select it in (arr) where (true) { break; } else { throw; }",
 		"    after 10 cycles: test_expr(0);",
+		"    after: test_expr(0);",
 		"    log info, 1, 0: \"val=%d\", a;",
 		"    assert true;",
 		"    delete p;",
@@ -36,63 +37,75 @@ func TestExpressionsAndStatementsLowering(t *testing.T) {
 	}, "\n") + "\n"
 
 	f := dmlast.ParseString("exprs.dml", code, dmlast.ParseFull)
-	if f.HasSyntaxErrors {
-		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics)
+	if f.HasSyntaxErrors() {
+		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics())
 	}
 
 	seen := make(map[string]bool)
 	dmlast.Inspect(f, func(n dmlast.Node) bool {
 		switch node := n.(type) {
-		case *dmlast.BadExpr, *dmlast.BadStmt, *dmlast.BadDecl,
-			*dmlast.BadType:
+		case dmlast.BadNode:
 			t.Errorf("unexpected bad node %T", node)
-		case *dmlast.TernaryExpr:
+		case dmlast.TernaryExpr:
 			seen["TernaryExpr"] = true
-		case *dmlast.BinaryExpr:
+		case dmlast.BinaryExpr:
 			seen["BinaryExpr"] = true
-		case *dmlast.UnaryExpr:
+		case dmlast.UnaryExpr:
 			seen["UnaryExpr"] = true
-		case *dmlast.CastExpr:
+		case dmlast.CastExpr:
 			seen["CastExpr"] = true
-		case *dmlast.BitSliceExpr:
+		case dmlast.BitSliceExpr:
 			seen["BitSliceExpr"] = true
-		case *dmlast.StringifyExpr:
+		case dmlast.StringifyExpr:
 			seen["StringifyExpr"] = true
-		case *dmlast.SizeofTypeExpr:
+		case dmlast.SizeofTypeExpr:
 			seen["SizeofTypeExpr"] = true
-		case *dmlast.NewExpr:
+		case dmlast.NewExpr:
 			seen["NewExpr"] = true
-		case *dmlast.ArrayLit:
+		case dmlast.ArrayLit:
 			seen["ArrayLit"] = true
-		case *dmlast.CompoundLit:
+		case dmlast.CompoundLit:
 			seen["CompoundLit"] = true
-		case *dmlast.DesignatedInit:
+		case dmlast.DesignatedInit:
 			seen["DesignatedInit"] = true
-		case *dmlast.TupleLit:
+		case dmlast.TupleLit:
 			seen["TupleLit"] = true
-		case *dmlast.AssignStmt:
-			if node.IsTuple {
+		case dmlast.AssignStmt:
+			if node.IsTuple() {
 				seen["TupleAssignStmt"] = true
 			}
-		case *dmlast.AssignOpStmt:
+		case dmlast.AssignOpStmt:
 			seen["AssignOpStmt"] = true
-		case *dmlast.IndexExpr:
+		case dmlast.IndexExpr:
 			seen["IndexExpr"] = true
-		case *dmlast.MemberExpr:
+		case dmlast.MemberExpr:
 			seen["MemberExpr"] = true
-		case *dmlast.EachExpr:
+		case dmlast.EachExpr:
 			seen["EachExpr"] = true
-		case *dmlast.ForeachStmt:
+		case dmlast.ForeachStmt:
 			seen["ForeachStmt"] = true
-		case *dmlast.SelectStmt:
+		case dmlast.SelectStmt:
 			seen["SelectStmt"] = true
-		case *dmlast.AfterStmt:
+		case dmlast.AfterStmt:
 			seen["AfterStmt"] = true
-		case *dmlast.LogStmt:
+			if node.Delay() == nil && node.UnitSpan() != dmlast.InvalidSpan {
+				t.Errorf(
+					"expected InvalidSpan for unit-less AfterStmt, got %+v",
+					node.UnitSpan(),
+				)
+			}
+		case dmlast.NamedType:
+			if node.Sign() == "" && node.SignSpan() != dmlast.InvalidSpan {
+				t.Errorf(
+					"expected InvalidSpan for unsigned-less NamedType, got %+v",
+					node.SignSpan(),
+				)
+			}
+		case dmlast.LogStmt:
 			seen["LogStmt"] = true
-		case *dmlast.AssertStmt:
+		case dmlast.AssertStmt:
 			seen["AssertStmt"] = true
-		case *dmlast.DeleteStmt:
+		case dmlast.DeleteStmt:
 			seen["DeleteStmt"] = true
 		}
 		return true
@@ -352,25 +365,25 @@ func TestSyntaxError_PreservesSurroundingDecls(t *testing.T) {
 	}, "\n") + "\n"
 
 	f := dmlast.ParseString("mixed.dml", code, dmlast.ParseDeclsOnly)
-	if !f.HasSyntaxErrors {
-		t.Fatal("expected HasSyntaxErrors == true")
+	if !f.HasSyntaxErrors() {
+		t.Fatal("expected HasSyntaxErrors() == true")
 	}
 	assertNoTypedNilNodes(t, f)
 
 	var paramNames []string
 	var badDecls int
-	for _, d := range f.Decls {
+	for _, d := range f.Decls() {
 		switch node := d.(type) {
-		case *dmlast.ParamDecl:
-			if node.Name != nil {
-				paramNames = append(paramNames, node.Name.Name)
+		case dmlast.ParamDecl:
+			if node.Name() != nil {
+				paramNames = append(paramNames, node.Name().Name())
 			}
-		case *dmlast.BadDecl:
+		case dmlast.BadDecl:
 			badDecls++
 		}
 	}
 	if badDecls == 0 {
-		t.Fatal("expected *dmlast.BadDecl for malformed method")
+		t.Fatal("expected dmlast.BadDecl for malformed method")
 	}
 	if len(paramNames) < 1 || paramNames[0] != "before" {
 		t.Fatalf("expected 'before' param to be preserved, got %v", paramNames)

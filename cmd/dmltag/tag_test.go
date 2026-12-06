@@ -11,7 +11,7 @@ import (
 	"github.com/timoschenko/dmltools/pkg/dmlast"
 )
 
-func parseDML(code string) *dmlast.File {
+func parseDML(code string) dmlast.File {
 	return dmlast.ParseString("test.dml", code, dmlast.ParseDeclsOnly)
 }
 

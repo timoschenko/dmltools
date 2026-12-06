@@ -27,12 +27,13 @@ func repoPath(t *testing.T, rel string) string {
 	return ""
 }
 
-// assertNoTypedNilNodes walks every exported field, slice, and interface
-// starting at root using reflection so typed-nil interface values (e.g.
-// Decl((*MethodDecl)(nil))) are caught rather than skipped.
-func assertNoTypedNilNodes(t *testing.T, root *dmlast.File) {
+// assertNoTypedNilNodes walks every field (exported or unexported), slice, and
+// interface starting at root using reflection so typed-nil interface values
+// (e.g. Decl((*methodDecl)(nil))) are caught rather than skipped.
+func assertNoTypedNilNodes(t *testing.T, root dmlast.File) {
 	t.Helper()
 	visited := make(map[uintptr]bool)
+	dmlastPkg := reflect.TypeFor[dmlast.Source]().PkgPath()
 
 	var check func(path string, v reflect.Value)
 	check = func(path string, v reflect.Value) {
@@ -71,14 +72,13 @@ func assertNoTypedNilNodes(t *testing.T, root *dmlast.File) {
 			}
 		case reflect.Struct:
 			typ := v.Type()
-			if typ == reflect.TypeFor[dmlast.Source]() {
+			if typ.PkgPath() != dmlastPkg ||
+				typ == reflect.TypeFor[dmlast.Source]() ||
+				typ == reflect.TypeFor[dmlast.Diagnostic]() {
 				return
 			}
 			for i := range v.NumField() {
 				sf := typ.Field(i)
-				if !sf.IsExported() {
-					continue
-				}
 				check(path+"."+sf.Name, v.Field(i))
 			}
 		}
@@ -87,14 +87,14 @@ func assertNoTypedNilNodes(t *testing.T, root *dmlast.File) {
 	check("File", reflect.ValueOf(root))
 }
 
-func exerciseFileAPIs(t *testing.T, f *dmlast.File, expectBadDecl bool) {
+func exerciseFileAPIs(t *testing.T, f dmlast.File, expectBadDecl bool) {
 	t.Helper()
 
 	if f == nil {
-		t.Fatal("ParseString returned nil *dmlast.File")
+		t.Fatal("ParseString returned nil dmlast.File")
 	}
-	if f.Source == nil {
-		t.Fatal("File.Source is nil")
+	if f.Source() == nil {
+		t.Fatal("File.Source() is nil")
 	}
 	_ = f.Span()
 	_ = f.IsDML12()
@@ -104,12 +104,12 @@ func exerciseFileAPIs(t *testing.T, f *dmlast.File, expectBadDecl bool) {
 	assertNoTypedNilNodes(t, f)
 
 	var hasBadDecl bool
-	for _, d := range f.Decls {
+	for _, d := range f.Decls() {
 		if d == nil {
 			continue
 		}
 		_ = d.Span()
-		if _, ok := d.(*dmlast.BadDecl); ok {
+		if _, ok := d.(dmlast.BadDecl); ok {
 			hasBadDecl = true
 		}
 	}
@@ -120,53 +120,36 @@ func exerciseFileAPIs(t *testing.T, f *dmlast.File, expectBadDecl bool) {
 		}
 		_ = n.Span()
 		switch node := n.(type) {
-		case *dmlast.BadDecl:
+		case dmlast.BadDecl:
 			hasBadDecl = true
-		case *dmlast.ObjectDecl:
-			for _, bd := range node.Body {
-				if _, ok := bd.(*dmlast.BadDecl); ok {
+		case dmlast.DeclContainer:
+			for _, bd := range node.Decls() {
+				if _, ok := bd.(dmlast.BadDecl); ok {
 					hasBadDecl = true
 				}
 			}
-		case *dmlast.TemplateDecl:
-			for _, bd := range node.Body {
-				if _, ok := bd.(*dmlast.BadDecl); ok {
+		case dmlast.IfDecl:
+			for _, bd := range node.Then() {
+				if _, ok := bd.(dmlast.BadDecl); ok {
 					hasBadDecl = true
 				}
 			}
-		case *dmlast.InEachDecl:
-			for _, bd := range node.Body {
-				if _, ok := bd.(*dmlast.BadDecl); ok {
+			for _, bd := range node.Else() {
+				if _, ok := bd.(dmlast.BadDecl); ok {
 					hasBadDecl = true
 				}
 			}
-		case *dmlast.IfDecl:
-			for _, bd := range node.Body {
-				if _, ok := bd.(*dmlast.BadDecl); ok {
-					hasBadDecl = true
-				}
-			}
-			for _, bd := range node.Else {
-				if _, ok := bd.(*dmlast.BadDecl); ok {
-					hasBadDecl = true
-				}
-			}
-		case *dmlast.ParamDecl:
-			_ = dmlast.IsCompositeType(node.Type)
-			_ = dmlast.CompositeMembers(node.Type)
-			_ = dmlast.FormatType(node.Type)
-		case *dmlast.ParamVar:
-			_ = dmlast.FormatType(node.Type)
-		case *dmlast.FieldVar:
-			_ = dmlast.IsCompositeType(node.Type)
-			_ = dmlast.CompositeMembers(node.Type)
-			_ = dmlast.FormatFieldType(node.Type)
+		case dmlast.Typed:
+			_ = dmlast.IsCompositeType(node.Type())
+			_ = dmlast.CompositeMembers(node.Type())
+			_ = dmlast.FormatType(node.Type())
+			_ = dmlast.FormatFieldType(node.Type())
 		}
 		return true
 	})
 
 	if expectBadDecl && !hasBadDecl {
-		t.Error("expected at least one *dmlast.BadDecl for malformed input")
+		t.Error("expected at least one dmlast.BadDecl for malformed input")
 	}
 
 	in := dmlast.NewInspector(f)

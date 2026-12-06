@@ -20,7 +20,7 @@ func (b *builder) buildExpression(ctx dmlex.IExpressionContext) Expr {
 		return nil
 	}
 	if ctx.LogicalOrExpr() == nil {
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	}
 	cond := b.buildLogicalOrExpr(ctx.LogicalOrExpr())
 	exprs := ctx.AllExpression()
@@ -34,12 +34,12 @@ func (b *builder) buildExpression(ctx dmlex.IExpressionContext) Expr {
 	if len(exprs) >= 2 {
 		falseExpr = b.buildExpression(exprs[1])
 	}
-	return &TernaryExpr{
-		Cond:      cond,
-		True:      trueExpr,
-		False:     falseExpr,
-		IsPreproc: ctx.ALT_QUESTION() != nil,
-		NodeSpan:  b.ruleSpan(ctx),
+	return &ternaryExpr{
+		cond:      cond,
+		trueExpr:  trueExpr,
+		falseExpr: falseExpr,
+		isPreproc: ctx.ALT_QUESTION() != nil,
+		nodeSpan:  b.ruleSpan(ctx),
 	}
 }
 
@@ -63,11 +63,11 @@ func (b *builder) buildLeftAssocBinary(
 			acc = rhs
 			continue
 		}
-		acc = &BinaryExpr{
-			Left:     acc,
-			Op:       pendingOp,
-			Right:    rhs,
-			NodeSpan: spanMerge(acc.Span(), rhs.Span()),
+		acc = &binaryExpr{
+			left:     acc,
+			op:       pendingOp,
+			right:    rhs,
+			nodeSpan: spanMerge(acc.Span(), rhs.Span()),
 		}
 		pendingOp = TokenUnknown
 	}
@@ -82,10 +82,10 @@ func (b *builder) buildLogicalOrExpr(ctx dmlex.ILogicalOrExprContext) Expr {
 		if sub, ok := ch.(dmlex.ILogicalAndExprContext); ok {
 			return b.buildLogicalAndExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 	if res == nil {
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	}
 	return res
 }
@@ -98,7 +98,7 @@ func (b *builder) buildLogicalAndExpr(ctx dmlex.ILogicalAndExprContext) Expr {
 		if sub, ok := ch.(dmlex.IBitwiseOrExprContext); ok {
 			return b.buildBitwiseOrExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -110,7 +110,7 @@ func (b *builder) buildBitwiseOrExpr(ctx dmlex.IBitwiseOrExprContext) Expr {
 		if sub, ok := ch.(dmlex.IBitwiseXorExprContext); ok {
 			return b.buildBitwiseXorExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -122,7 +122,7 @@ func (b *builder) buildBitwiseXorExpr(ctx dmlex.IBitwiseXorExprContext) Expr {
 		if sub, ok := ch.(dmlex.IBitwiseAndExprContext); ok {
 			return b.buildBitwiseAndExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -134,7 +134,7 @@ func (b *builder) buildBitwiseAndExpr(ctx dmlex.IBitwiseAndExprContext) Expr {
 		if sub, ok := ch.(dmlex.IEqualityExprContext); ok {
 			return b.buildEqualityExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -146,7 +146,7 @@ func (b *builder) buildEqualityExpr(ctx dmlex.IEqualityExprContext) Expr {
 		if sub, ok := ch.(dmlex.IRelationalExprContext); ok {
 			return b.buildRelationalExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -158,7 +158,7 @@ func (b *builder) buildRelationalExpr(ctx dmlex.IRelationalExprContext) Expr {
 		if sub, ok := ch.(dmlex.IShiftExprContext); ok {
 			return b.buildShiftExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -170,7 +170,7 @@ func (b *builder) buildShiftExpr(ctx dmlex.IShiftExprContext) Expr {
 		if sub, ok := ch.(dmlex.IAdditiveExprContext); ok {
 			return b.buildAdditiveExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -182,7 +182,7 @@ func (b *builder) buildAdditiveExpr(ctx dmlex.IAdditiveExprContext) Expr {
 		if sub, ok := ch.(dmlex.IMultiplicativeExprContext); ok {
 			return b.buildMultiplicativeExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -196,7 +196,7 @@ func (b *builder) buildMultiplicativeExpr(
 		if sub, ok := ch.(dmlex.IUnaryExprContext); ok {
 			return b.buildUnaryExpr(sub)
 		}
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	})
 }
 
@@ -207,7 +207,7 @@ func (b *builder) buildUnaryExpr(ctx dmlex.IUnaryExprContext) Expr {
 	switch u := ctx.(type) {
 	case *dmlex.PostfixUnaryExprContext:
 		if u.PostfixExpr() == nil {
-			return &BadExpr{NodeSpan: b.ruleSpan(u)}
+			return &badExpr{nodeSpan: b.ruleSpan(u)}
 		}
 		return b.buildPostfixExpr(u.PostfixExpr())
 	case *dmlex.PrefixUnaryExprContext:
@@ -215,21 +215,21 @@ func (b *builder) buildUnaryExpr(ctx dmlex.IUnaryExprContext) Expr {
 		if u.GetOp() != nil {
 			op = mapTokenKind(dmlex.GetTokenType(u.GetOp()))
 		}
-		return &UnaryExpr{
-			Op:       op,
-			X:        b.buildUnaryExpr(u.UnaryExpr()),
-			NodeSpan: b.ruleSpan(u),
+		return &unaryExpr{
+			op:       op,
+			x:        b.buildUnaryExpr(u.UnaryExpr()),
+			nodeSpan: b.ruleSpan(u),
 		}
 	case *dmlex.SizeoftypeUnparenExprContext:
-		return &SizeofTypeExpr{
-			Type:     b.buildCtypedecl(u.Ctypedecl()),
-			Paren:    false,
-			NodeSpan: b.ruleSpan(u),
+		return &sizeofTypeExpr{
+			typ:      b.buildCtypedecl(u.Ctypedecl()),
+			paren:    false,
+			nodeSpan: b.ruleSpan(u),
 		}
 	case *dmlex.NewExprContext:
-		base := Expr(&NewExpr{
-			Type:     b.buildCtypedecl(u.Ctypedecl()),
-			NodeSpan: b.ruleSpan(u),
+		base := Expr(&newExpr{
+			typ:      b.buildCtypedecl(u.Ctypedecl()),
+			nodeSpan: b.ruleSpan(u),
 		})
 		children := u.GetChildren()
 		tailStart := len(children)
@@ -241,7 +241,7 @@ func (b *builder) buildUnaryExpr(ctx dmlex.IUnaryExprContext) Expr {
 		}
 		return b.buildPostfixTail(base, children, tailStart)
 	default:
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	}
 }
 
@@ -288,21 +288,21 @@ func (b *builder) buildTypeofExpr(ctx dmlex.ITypeofExprContext) Expr {
 		if u.GetOp() != nil {
 			op = mapTokenKind(dmlex.GetTokenType(u.GetOp()))
 		}
-		return &UnaryExpr{
-			Op:       op,
-			X:        b.buildTypeofExpr(u.TypeofExpr()),
-			NodeSpan: b.ruleSpan(u),
+		return &unaryExpr{
+			op:       op,
+			x:        b.buildTypeofExpr(u.TypeofExpr()),
+			nodeSpan: b.ruleSpan(u),
 		}
 	case *dmlex.TypeofSizeoftypeExprContext:
-		return &SizeofTypeExpr{
-			Type:     b.buildCtypedecl(u.Ctypedecl()),
-			Paren:    false,
-			NodeSpan: b.ruleSpan(u),
+		return &sizeofTypeExpr{
+			typ:      b.buildCtypedecl(u.Ctypedecl()),
+			paren:    false,
+			nodeSpan: b.ruleSpan(u),
 		}
 	case *dmlex.TypeofNewExprContext:
-		base := Expr(&NewExpr{
-			Type:     b.buildCtypedecl(u.Ctypedecl()),
-			NodeSpan: b.ruleSpan(u),
+		base := Expr(&newExpr{
+			typ:      b.buildCtypedecl(u.Ctypedecl()),
+			nodeSpan: b.ruleSpan(u),
 		})
 		children := u.GetChildren()
 		tailStart := len(children)
@@ -314,7 +314,7 @@ func (b *builder) buildTypeofExpr(ctx dmlex.ITypeofExprContext) Expr {
 		}
 		return b.buildPostfixTail(base, children, tailStart)
 	default:
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	}
 }
 
@@ -337,7 +337,7 @@ func (b *builder) buildPostfixTail(
 		}
 		tt := dmlex.GetTokenType(tok)
 		if cur == nil {
-			cur = &BadExpr{NodeSpan: InvalidSpan}
+			cur = &badExpr{nodeSpan: InvalidSpan}
 		}
 		switch tt {
 		case dmlex.TokenDot, dmlex.TokenArrow:
@@ -384,22 +384,22 @@ func (b *builder) buildPostfixTail(
 				if bs.Expression() != nil {
 					lsb = b.buildExpression(bs.Expression())
 				}
-				var endian *Ident
+				var endian Ident
 				if bs.Endianflag() != nil && bs.Endianflag().Ident() != nil {
 					endian = b.buildIdent(bs.Endianflag().Ident())
 				}
-				cur = &BitSliceExpr{
-					X:        cur,
-					MSB:      idxExpr,
-					LSB:      lsb,
-					Endian:   endian,
-					NodeSpan: fullSpan,
+				cur = &bitSliceExpr{
+					x:        cur,
+					msb:      idxExpr,
+					lsb:      lsb,
+					endian:   endian,
+					nodeSpan: fullSpan,
 				}
 			} else {
-				cur = &IndexExpr{
-					X:        cur,
-					Index:    idxExpr,
-					NodeSpan: fullSpan,
+				cur = &indexExpr{
+					x:        cur,
+					index:    idxExpr,
+					nodeSpan: fullSpan,
 				}
 			}
 			i = j
@@ -421,18 +421,18 @@ func (b *builder) buildPostfixTail(
 				j++
 			}
 		doneParen:
-			cur = &CallExpr{
-				Fun:      cur,
-				Args:     args,
-				NodeSpan: spanMerge(cur.Span(), endSpan),
+			cur = &callExpr{
+				fun:      cur,
+				args:     args,
+				nodeSpan: spanMerge(cur.Span(), endSpan),
 			}
 			i = j
 		case dmlex.TokenInc, dmlex.TokenDec:
-			cur = &UnaryExpr{
-				Op:        mapTokenKind(tt),
-				X:         cur,
-				IsPostfix: true,
-				NodeSpan:  spanMerge(cur.Span(), b.tokSpan(tok)),
+			cur = &unaryExpr{
+				op:        mapTokenKind(tt),
+				x:         cur,
+				isPostfix: true,
+				nodeSpan:  spanMerge(cur.Span(), b.tokSpan(tok)),
 			}
 			i++
 		default:
@@ -447,30 +447,30 @@ func (b *builder) buildMemberExpr(
 	arrow bool,
 	ea dmlex.IExpressionAccessIdentContext,
 	sp Span,
-) *MemberExpr {
-	m := &MemberExpr{
-		X:            x,
-		Arrow:        arrow,
-		MemberTokIdx: -1,
-		NodeSpan:     sp,
+) Expr {
+	m := &memberExpr{
+		x:            x,
+		arrow:        arrow,
+		memberTokIdx: -1,
+		nodeSpan:     sp,
 	}
 	if ea == nil {
 		return m
 	}
 	switch {
 	case ea.THIS() != nil:
-		m.MemberKeyword = TokenThis
-		m.MemberTokIdx = b.mapTokIdx(ea.THIS().GetSymbol())
+		m.memberKeyword = TokenThis
+		m.memberTokIdx = b.mapTokIdx(ea.THIS().GetSymbol())
 	case ea.DEFAULT() != nil:
-		m.MemberKeyword = TokenDefault
-		m.MemberTokIdx = b.mapTokIdx(ea.DEFAULT().GetSymbol())
+		m.memberKeyword = TokenDefault
+		m.memberTokIdx = b.mapTokIdx(ea.DEFAULT().GetSymbol())
 	case ea.TEMPLATE() != nil:
-		m.MemberKeyword = TokenTemplate
-		m.MemberTokIdx = b.mapTokIdx(ea.TEMPLATE().GetSymbol())
+		m.memberKeyword = TokenTemplate
+		m.memberTokIdx = b.mapTokIdx(ea.TEMPLATE().GetSymbol())
 	case ea.Objident() != nil:
-		m.Member = b.buildObjident(ea.Objident())
-		if m.Member != nil {
-			m.MemberTokIdx = m.Member.TokIdx
+		m.member = b.buildObjident(ea.Objident())
+		if m.member != nil {
+			m.memberTokIdx = m.member.TokIdx()
 		}
 	}
 	return m
@@ -482,32 +482,32 @@ func (b *builder) buildPrimaryExpr(ctx dmlex.IPrimaryExprContext) Expr {
 	}
 	switch p := ctx.(type) {
 	case *dmlex.CastExprContext:
-		return &CastExpr{
-			X:        b.buildExpression(p.Expression()),
-			Type:     b.buildCtypedecl(p.Ctypedecl()),
-			NodeSpan: b.ruleSpan(p),
+		return &castExpr{
+			x:        b.buildExpression(p.Expression()),
+			typ:      b.buildCtypedecl(p.Ctypedecl()),
+			nodeSpan: b.ruleSpan(p),
 		}
 	case *dmlex.StringifyExprContext:
-		return &StringifyExpr{
-			X:        b.buildExpression(p.Expression()),
-			NodeSpan: b.ruleSpan(p),
+		return &stringifyExpr{
+			x:        b.buildExpression(p.Expression()),
+			nodeSpan: b.ruleSpan(p),
 		}
 	case *dmlex.EachExprContext:
-		return &EachExpr{
-			Template: b.buildObjident(p.Objident()),
-			In:       b.buildExpression(p.Expression()),
-			NodeSpan: b.ruleSpan(p),
+		return &eachExpr{
+			template: b.buildObjident(p.Objident()),
+			in:       b.buildExpression(p.Expression()),
+			nodeSpan: b.ruleSpan(p),
 		}
 	case *dmlex.SizeoftypeParenExprContext:
-		return &SizeofTypeExpr{
-			Type:     b.buildCtypedecl(p.Ctypedecl()),
-			Paren:    true,
-			NodeSpan: b.ruleSpan(p),
+		return &sizeofTypeExpr{
+			typ:      b.buildCtypedecl(p.Ctypedecl()),
+			paren:    true,
+			nodeSpan: b.ruleSpan(p),
 		}
 	case *dmlex.ParenExprContext:
-		return &ParenExpr{
-			X:        b.buildExpression(p.Expression()),
-			NodeSpan: b.ruleSpan(p),
+		return &parenExpr{
+			x:        b.buildExpression(p.Expression()),
+			nodeSpan: b.ruleSpan(p),
 		}
 	case *dmlex.ArrayLiteralExprContext:
 		var elems []Expr
@@ -517,17 +517,17 @@ func (b *builder) buildPrimaryExpr(ctx dmlex.IPrimaryExprContext) Expr {
 				p.Expression_list().Expression_list_ntc_nonempty(),
 			)
 		}
-		return &ArrayLit{
-			Elems:    elems,
-			NodeSpan: b.ruleSpan(p),
+		return &arrayLit{
+			elems:    elems,
+			nodeSpan: b.ruleSpan(p),
 		}
 	case *dmlex.LiteralAtomContext:
 		if p.ExpressionIdent() == nil {
-			return &BadExpr{NodeSpan: b.ruleSpan(p)}
+			return &badExpr{nodeSpan: b.ruleSpan(p)}
 		}
 		return b.buildExpressionIdent(p.ExpressionIdent())
 	default:
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	}
 }
 
@@ -541,52 +541,52 @@ func (b *builder) buildExpressionIdent(
 	case ctx.NumericLiteral() != nil:
 		tok := ctx.NumericLiteral().GetStart()
 		if tok == nil {
-			return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+			return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 		}
-		return &BasicLit{
-			Kind:     mapTokenKind(dmlex.GetTokenType(tok)),
-			Value:    ctx.NumericLiteral().GetText(),
-			TokIdx:   b.mapTokIdx(tok),
-			NodeSpan: b.ruleSpan(ctx),
+		return &basicLit{
+			kind:     mapTokenKind(dmlex.GetTokenType(tok)),
+			value:    ctx.NumericLiteral().GetText(),
+			tokIdx:   b.mapTokIdx(tok),
+			nodeSpan: b.ruleSpan(ctx),
 		}
 	case ctx.StringLiteral() != nil:
 		tok := ctx.StringLiteral().GetStart()
-		return &BasicLit{
-			Kind:     TokenStringLiteral,
-			Value:    ctx.StringLiteral().GetText(),
-			TokIdx:   b.mapTokIdx(tok),
-			NodeSpan: b.ruleSpan(ctx),
+		return &basicLit{
+			kind:     TokenStringLiteral,
+			value:    ctx.StringLiteral().GetText(),
+			tokIdx:   b.mapTokIdx(tok),
+			nodeSpan: b.ruleSpan(ctx),
 		}
 	case ctx.UNDEFINED() != nil:
 		tok := ctx.UNDEFINED().GetSymbol()
-		return &KeywordExpr{
-			Kind:     TokenUndefined,
-			TokIdx:   b.mapTokIdx(tok),
-			NodeSpan: b.tokSpan(tok),
+		return &keywordExpr{
+			kind:     TokenUndefined,
+			tokIdx:   b.mapTokIdx(tok),
+			nodeSpan: b.tokSpan(tok),
 		}
 	case ctx.ExpressionAccessIdent() != nil:
 		ea := ctx.ExpressionAccessIdent()
 		switch {
 		case ea.THIS() != nil:
 			tok := ea.THIS().GetSymbol()
-			return &KeywordExpr{
-				Kind:     TokenThis,
-				TokIdx:   b.mapTokIdx(tok),
-				NodeSpan: b.tokSpan(tok),
+			return &keywordExpr{
+				kind:     TokenThis,
+				tokIdx:   b.mapTokIdx(tok),
+				nodeSpan: b.tokSpan(tok),
 			}
 		case ea.DEFAULT() != nil:
 			tok := ea.DEFAULT().GetSymbol()
-			return &KeywordExpr{
-				Kind:     TokenDefault,
-				TokIdx:   b.mapTokIdx(tok),
-				NodeSpan: b.tokSpan(tok),
+			return &keywordExpr{
+				kind:     TokenDefault,
+				tokIdx:   b.mapTokIdx(tok),
+				nodeSpan: b.tokSpan(tok),
 			}
 		case ea.TEMPLATE() != nil:
 			tok := ea.TEMPLATE().GetSymbol()
-			return &KeywordExpr{
-				Kind:     TokenTemplate,
-				TokIdx:   b.mapTokIdx(tok),
-				NodeSpan: b.tokSpan(tok),
+			return &keywordExpr{
+				kind:     TokenTemplate,
+				tokIdx:   b.mapTokIdx(tok),
+				nodeSpan: b.tokSpan(tok),
 			}
 		case ea.Objident() != nil:
 			if id := b.buildObjident(ea.Objident()); id != nil {
@@ -594,7 +594,7 @@ func (b *builder) buildExpressionIdent(
 			}
 		}
 	}
-	return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+	return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 }
 
 func (b *builder) buildExpressionListNtc(
@@ -621,31 +621,31 @@ func (b *builder) buildComposedStringLiteral(
 	}
 	sconsts := ctx.AllUtf8_sconst()
 	if len(sconsts) == 0 {
-		return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+		return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 	}
 	buildAtom := func(sc dmlex.IUtf8_sconstContext) Expr {
 		if sc == nil || sc.STRING_LITERAL() == nil {
-			return &BadExpr{NodeSpan: b.ruleSpan(sc)}
+			return &badExpr{nodeSpan: b.ruleSpan(sc)}
 		}
 		tok := sc.STRING_LITERAL().GetSymbol()
 		if tok == nil {
-			return &BadExpr{NodeSpan: b.ruleSpan(sc)}
+			return &badExpr{nodeSpan: b.ruleSpan(sc)}
 		}
-		return &BasicLit{
-			Kind:     TokenStringLiteral,
-			Value:    tok.GetText(),
-			TokIdx:   b.mapTokIdx(tok),
-			NodeSpan: b.tokSpan(tok),
+		return &basicLit{
+			kind:     TokenStringLiteral,
+			value:    tok.GetText(),
+			tokIdx:   b.mapTokIdx(tok),
+			nodeSpan: b.tokSpan(tok),
 		}
 	}
 	acc := buildAtom(sconsts[0])
 	for _, sc := range sconsts[1:] {
 		rhs := buildAtom(sc)
-		acc = &BinaryExpr{
-			Left:     acc,
-			Op:       TokenAdd,
-			Right:    rhs,
-			NodeSpan: spanMerge(acc.Span(), rhs.Span()),
+		acc = &binaryExpr{
+			left:     acc,
+			op:       TokenAdd,
+			right:    rhs,
+			nodeSpan: spanMerge(acc.Span(), rhs.Span()),
 		}
 	}
 	return acc
@@ -659,9 +659,9 @@ func (b *builder) buildBracketedStringLiteral(
 	}
 	inner := b.buildComposedStringLiteral(ctx.Composed_string_literal())
 	if ctx.LPAREN() != nil {
-		return &ParenExpr{
-			X:        inner,
-			NodeSpan: b.ruleSpan(ctx),
+		return &parenExpr{
+			x:        inner,
+			nodeSpan: b.ruleSpan(ctx),
 		}
 	}
 	return inner
@@ -677,7 +677,7 @@ func (b *builder) buildInitializer(ctx dmlex.IInitializerContext) Expr {
 	if ctx.ArgumentsList() != nil {
 		return b.buildArgumentsList(ctx.ArgumentsList())
 	}
-	return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+	return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 }
 
 func (b *builder) buildSingleInitializer(
@@ -692,7 +692,7 @@ func (b *builder) buildSingleInitializer(
 	if ctx.CdeclInitializer() != nil {
 		return b.buildCdeclInitializer(ctx.CdeclInitializer())
 	}
-	return &BadExpr{NodeSpan: b.ruleSpan(ctx)}
+	return &badExpr{nodeSpan: b.ruleSpan(ctx)}
 }
 
 func (b *builder) buildSingleInitializerArray(
@@ -713,7 +713,7 @@ func (b *builder) buildSingleInitializerArray(
 
 func (b *builder) buildArgumentsList(
 	ctx dmlex.IArgumentsListContext,
-) *TupleLit {
+) Expr {
 	if ctx == nil {
 		return nil
 	}
@@ -731,15 +731,15 @@ func (b *builder) buildArgumentsList(
 			b.buildSingleInitializerArray(ctx.SingleInitializerArray())...,
 		)
 	}
-	return &TupleLit{
-		Elems:    elems,
-		NodeSpan: b.ruleSpan(ctx),
+	return &tupleLit{
+		elems:    elems,
+		nodeSpan: b.ruleSpan(ctx),
 	}
 }
 
 func (b *builder) buildCdeclInitializer(
 	ctx dmlex.ICdeclInitializerContext,
-) *CompoundLit {
+) Expr {
 	if ctx == nil {
 		return nil
 	}
@@ -753,16 +753,16 @@ func (b *builder) buildCdeclInitializer(
 			if ds == nil {
 				continue
 			}
-			elems = append(elems, &DesignatedInit{
-				Field:    b.buildIdent(ds.Ident()),
-				Value:    b.buildSingleInitializer(ds.SingleInitializer()),
-				NodeSpan: b.ruleSpan(ds),
+			elems = append(elems, &designatedInit{
+				field:    b.buildIdent(ds.Ident()),
+				value:    b.buildSingleInitializer(ds.SingleInitializer()),
+				nodeSpan: b.ruleSpan(ds),
 			})
 		}
 	}
-	return &CompoundLit{
-		Elems:       elems,
-		HasEllipsis: hasEllipsis,
-		NodeSpan:    b.ruleSpan(ctx),
+	return &compoundLit{
+		elems:       elems,
+		hasEllipsis: hasEllipsis,
+		nodeSpan:    b.ruleSpan(ctx),
 	}
 }

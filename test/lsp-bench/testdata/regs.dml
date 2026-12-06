@@ -1,0 +1,29 @@
+dml 1.4;
+
+
+import "common/types.dml";
+
+
+template basic_reg_bank is (bank, basic_identifiable) {
+    param register_size = BASIC_REG_SIZE;
+}
+
+
+template status_reg is (register, read, write) {
+    method read() -> (uint64) {
+        log info, 2: "read status on %s",
+            parent.name;
+        return this.val;
+    }
+
+    method write(uint64 value) {
+        default(value);
+    }
+}
+
+
+template ctrl_field is (field, write) {
+    method write(uint64 value) {
+        default(value);
+    }
+}

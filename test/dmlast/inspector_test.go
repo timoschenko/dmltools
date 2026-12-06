@@ -27,20 +27,20 @@ func TestInspectorNavigation(t *testing.T) {
 	f := dmlast.ParseString("nav.dml", code, dmlast.ParseFull)
 	in := dmlast.NewInspector(f)
 
-	var methods []*dmlast.MethodDecl
-	in.Preorder([]dmlast.Node{(*dmlast.MethodDecl)(nil)}, func(n dmlast.Node) {
-		methods = append(methods, n.(*dmlast.MethodDecl))
-	})
-	if len(methods) != 1 || methods[0].Name.Name != "compute" {
+	var methods []dmlast.MethodDecl
+	for m := range dmlast.Preorder[dmlast.MethodDecl](in) {
+		methods = append(methods, m)
+	}
+	if len(methods) != 1 || methods[0].Name().Name() != "compute" {
 		t.Fatalf("Preorder expected [compute], got %+v", methods)
 	}
 
 	var depthEnter, depthExit int
 	in.WithStack(
-		[]dmlast.Node{(*dmlast.Ident)(nil)},
+		[]dmlast.NodeKind{dmlast.KindIdent},
 		func(n dmlast.Node, push bool, stack []dmlast.Node) bool {
-			id := n.(*dmlast.Ident)
-			if id.Name == "v" {
+			id := n.(dmlast.Ident)
+			if id.Name() == "v" {
 				if push {
 					depthEnter = len(stack)
 				} else {
@@ -66,14 +66,14 @@ func TestInspectorNodesAndNilRoot(t *testing.T) {
 	}, "\n") + "\n"
 
 	f := dmlast.ParseString("nodes.dml", code, dmlast.ParseFull)
-	if f.HasSyntaxErrors {
-		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics)
+	if f.HasSyntaxErrors() {
+		t.Fatalf("unexpected syntax errors: %+v", f.Diagnostics())
 	}
 
 	in := dmlast.NewInspector(f)
 	var nodesPush, nodesPop int
 	in.Nodes(
-		[]dmlast.Node{(*dmlast.ParamDecl)(nil)},
+		[]dmlast.NodeKind{dmlast.KindParamDecl},
 		func(n dmlast.Node, push bool) bool {
 			if push {
 				nodesPush++

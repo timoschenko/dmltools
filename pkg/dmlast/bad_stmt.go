@@ -4,10 +4,23 @@
 package dmlast
 
 // BadStmt represents an unparseable or unrecognized statement node.
-type BadStmt struct {
-	NodeSpan Span
+type BadStmt interface {
+	Stmt
+	BadNode
+	badStmtNode()
 }
 
+type badStmt struct {
+	nodeSpan Span
+}
+
+func (*badStmt) node()        {}
+func (*badStmt) stmtNode()    {}
+func (*badStmt) badNode()     {}
+func (*badStmt) badStmtNode() {}
+
+// Kind returns KindBadStmt.
+func (*badStmt) Kind() NodeKind { return KindBadStmt }
+
 // Span returns the source span of the bad statement.
-func (b *BadStmt) Span() Span { return b.NodeSpan }
-func (*BadStmt) stmtNode()    {}
+func (b *badStmt) Span() Span { return b.nodeSpan }

@@ -25,7 +25,7 @@ type scopeEntry struct {
 }
 
 type extractor struct {
-	file          *dmlast.File
+	file          dmlast.File
 	filePath      string
 	opts          ExtractOptions
 	scopes        []scopeEntry
@@ -127,8 +127,9 @@ func (e *extractor) emitTag(
 		return nil
 	}
 
-	line, _ := e.file.Source.LineCol(span.Start)
-	sourceLine := e.file.Source.LineText(line)
+	src := e.file.Source()
+	line, _ := src.LineCol(span.Start())
+	sourceLine := src.LineText(line)
 
 	scopeKind := e.currentScopeKind()
 	scopePath := e.currentScopePath()
@@ -170,64 +171,84 @@ func (e *extractor) emitTag(
 	return indices
 }
 
-func identNames(ids []*dmlast.Ident) []string {
+func (e *extractor) emitNamedTag(
+	n dmlast.Named,
+	kind Kind,
+	inherits []string,
+	signature string,
+) []int {
+	if n == nil || n.Name() == nil {
+		return nil
+	}
+	return e.emitTag(
+		n.Name().Name(),
+		n.Name().Span(),
+		kind,
+		inherits,
+		signature,
+	)
+}
+
+func identNames(ids []dmlast.Ident) []string {
 	if len(ids) == 0 {
 		return nil
 	}
 	res := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if id != nil && id.Name != "" && !id.IsPlaceholder() {
-			res = append(res, id.Name)
+		if id != nil && id.Name() != "" && !id.IsPlaceholder() {
+			res = append(res, id.Name())
 		}
 	}
 	return res
 }
 
 func formatMethodSignature(
-	m *dmlast.MethodDecl,
+	m dmlast.MethodDecl,
 	src *dmlast.Source,
 ) string {
 	if m == nil {
 		return "()"
 	}
 
-	params := make([]string, 0, len(m.Params))
-	for _, p := range m.Params {
+	params := make([]string, 0, len(m.Params()))
+	for _, p := range m.Params() {
 		if p == nil {
 			continue
 		}
-		if p.Type == nil {
-			if p.Name != nil && p.Name.Name != "" {
-				params = append(params, p.Name.Name)
+		if p.Type() == nil {
+			if p.Name() != nil && p.Name().Name() != "" {
+				params = append(params, p.Name().Name())
 			}
 			continue
 		}
-		typeStr := dmlast.FormatType(p.Type)
-		if p.Name != nil && p.Name.Name != "" && !p.Name.IsPlaceholder() {
-			params = append(params, typeStr+" "+p.Name.Name)
+		typeStr := dmlast.FormatType(p.Type())
+		if p.Name() != nil && p.Name().Name() != "" &&
+			!p.Name().IsPlaceholder() {
+			params = append(params, typeStr+" "+p.Name().Name())
 		} else if typeStr != "" {
 			params = append(params, typeStr)
-		} else if raw := src.Text(p.NodeSpan); raw != "" {
+		} else if raw := src.Text(p.Span()); raw != "" {
 			params = append(params, raw)
 		}
 	}
 	paramStr := "(" + strings.Join(params, ", ") + ")"
 
-	if len(m.Results) == 0 {
+	if len(m.Results()) == 0 {
 		return paramStr
 	}
 
-	rets := make([]string, 0, len(m.Results))
-	for _, r := range m.Results {
+	rets := make([]string, 0, len(m.Results()))
+	for _, r := range m.Results() {
 		if r == nil {
 			continue
 		}
-		typeStr := dmlast.FormatType(r.Type)
-		if r.Name != nil && r.Name.Name != "" && !r.Name.IsPlaceholder() {
-			rets = append(rets, typeStr+" "+r.Name.Name)
+		typeStr := dmlast.FormatType(r.Type())
+		if r.Name() != nil && r.Name().Name() != "" &&
+			!r.Name().IsPlaceholder() {
+			rets = append(rets, typeStr+" "+r.Name().Name())
 		} else if typeStr != "" {
 			rets = append(rets, typeStr)
-		} else if raw := src.Text(r.NodeSpan); raw != "" {
+		} else if raw := src.Text(r.Span()); raw != "" {
 			rets = append(rets, raw)
 		}
 	}
@@ -273,182 +294,149 @@ func (e *extractor) processDecls(decls []dmlast.Decl) {
 	}
 }
 
+func (e *extractor) processContainer(
+	node interface {
+		dmlast.Named
+		dmlast.Templated
+		dmlast.DeclContainer
+	},
+	kind Kind,
+) {
+	if node == nil || node.Name() == nil {
+		return
+	}
+	templates := identNames(node.Templates())
+	indices := e.emitNamedTag(node, kind, templates, "")
+	e.pushScope(kind, node.Name().Name(), nil, indices)
+	e.processDecls(node.Decls())
+	e.popScope()
+}
+
 func (e *extractor) processDecl(d dmlast.Decl) {
 	if d == nil {
 		return
 	}
 	switch node := d.(type) {
-	case *dmlast.TemplateDecl:
-		if node == nil || node.Name == nil {
-			return
-		}
-		templates := identNames(node.Templates)
-		indices := e.emitTag(
-			node.Name.Name,
-			node.Name.NodeSpan,
-			KindTemplate,
-			templates,
-			"",
-		)
-		e.pushScope(KindTemplate, node.Name.Name, nil, indices)
-		e.processDecls(node.Body)
-		e.popScope()
+	case dmlast.TemplateDecl:
+		e.processContainer(node, KindTemplate)
 
-	case *dmlast.ObjectDecl:
-		if node == nil || node.Name == nil {
-			return
-		}
-		kind := objectKindToTagKind(node.Kind)
-		templates := identNames(node.Templates)
-		indices := e.emitTag(
-			node.Name.Name,
-			node.Name.NodeSpan,
-			kind,
-			templates,
-			"",
-		)
-		e.pushScope(kind, node.Name.Name, nil, indices)
-		e.processDecls(node.Body)
-		e.popScope()
+	case dmlast.ObjectDecl:
+		e.processContainer(node, objectKindToTagKind(node.ObjectKind()))
 
-	case *dmlast.ParamDecl:
-		if node == nil || node.Name == nil {
+	case dmlast.ParamDecl:
+		if node.Name() == nil {
 			return
 		}
-		e.emitTag(node.Name.Name, node.Name.NodeSpan, KindParam, nil, "")
-		if dmlast.IsCompositeType(node.Type) {
-			e.pushScope(KindParam, node.Name.Name, nil, nil)
-			e.processCompositeMembers(node.Type)
+		e.emitNamedTag(node, KindParam, nil, "")
+		if dmlast.IsCompositeType(node.Type()) {
+			e.pushScope(KindParam, node.Name().Name(), nil, nil)
+			e.processCompositeMembers(node.Type())
 			e.popScope()
 		}
 
-	case *dmlast.MethodDecl:
-		if node == nil || node.Name == nil || node.Name.IsPlaceholder() {
+	case dmlast.MethodDecl:
+		if node.Name() == nil || node.Name().IsPlaceholder() {
 			return
 		}
-		sig := formatMethodSignature(node, e.file.Source)
-		e.emitTag(node.Name.Name, node.Name.NodeSpan, KindMethod, nil, sig)
+		sig := formatMethodSignature(node, e.file.Source())
+		e.emitNamedTag(node, KindMethod, nil, sig)
 
-	case *dmlast.ConstantDecl:
-		if node == nil || node.Name == nil {
-			return
-		}
-		e.emitTag(node.Name.Name, node.Name.NodeSpan, KindConstant, nil, "")
+	case dmlast.ConstantDecl:
+		e.emitNamedTag(node, KindConstant, nil, "")
 
-	case *dmlast.LogGroupDecl:
-		if node == nil || node.Name == nil {
-			return
-		}
-		e.emitTag(node.Name.Name, node.Name.NodeSpan, KindLogGroup, nil, "")
+	case dmlast.LogGroupDecl:
+		e.emitNamedTag(node, KindLogGroup, nil, "")
 
-	case *dmlast.HookDecl:
-		if node == nil || node.Name == nil {
-			return
-		}
-		e.emitTag(node.Name.Name, node.Name.NodeSpan, KindHook, nil, "")
+	case dmlast.HookDecl:
+		e.emitNamedTag(node, KindHook, nil, "")
 
-	case *dmlast.VarDecl:
-		if node == nil {
-			return
-		}
-		e.processVarDecls(node.Vars, KindVariable)
+	case dmlast.VarDecl:
+		e.processVarDecls(node.Vars(), KindVariable)
 
-	case *dmlast.TypedefDecl:
-		if node == nil {
-			return
-		}
-		e.emitTypeDecl(node.Var, KindTypedef, true)
+	case dmlast.TypedefDecl:
+		e.emitTypeDecl(node.Var(), KindTypedef, true)
 
-	case *dmlast.ExternDecl:
-		if node == nil {
-			return
-		}
+	case dmlast.ExternDecl:
 		baseKind := KindExtern
-		if node.IsTypedef {
+		if node.IsTypedef() {
 			baseKind = KindTypedef
 		}
-		e.emitTypeDecl(node.Var, baseKind, node.IsTypedef)
+		e.emitTypeDecl(node.Var(), baseKind, node.IsTypedef())
 
-	case *dmlast.InEachDecl:
-		if node == nil {
-			return
-		}
-		templates := identNames(node.Templates)
+	case dmlast.InEachDecl:
+		templates := identNames(node.Templates())
 		// Attribute symbols inside 'in each' to their enclosing named scope
 		// and record the 'in each' target templates in Inherits.
 		e.pushScope(e.currentScopeKind(), "", templates, nil)
-		e.processDecls(node.Body)
+		e.processDecls(node.Decls())
 		e.popScope()
 
-	case *dmlast.IfDecl:
+	case dmlast.IfDecl:
 		e.processIfDecl(node)
 
-	case *dmlast.IsTemplateDecl:
-		if node == nil {
-			return
-		}
-		e.addCurrentScopeInherits(identNames(node.Templates))
+	case dmlast.IsTemplateDecl:
+		e.addCurrentScopeInherits(identNames(node.Templates()))
 	}
 }
 
-func (e *extractor) processVarDecls(vars []*dmlast.FieldVar, kind Kind) {
+func (e *extractor) processVarDecls(vars []dmlast.FieldVar, kind Kind) {
 	for _, fv := range vars {
-		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
+		if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() {
 			continue
 		}
-		e.emitTag(fv.Name.Name, fv.Name.NodeSpan, kind, nil, "")
-		if dmlast.IsCompositeType(fv.Type) {
-			e.pushScope(kind, fv.Name.Name, nil, nil)
-			e.processCompositeMembers(fv.Type)
+		e.emitNamedTag(fv, kind, nil, "")
+		if dmlast.IsCompositeType(fv.Type()) {
+			e.pushScope(kind, fv.Name().Name(), nil, nil)
+			e.processCompositeMembers(fv.Type())
 			e.popScope()
 		}
 	}
 }
 
 func (e *extractor) emitTypeDecl(
-	fv *dmlast.FieldVar,
+	fv dmlast.FieldVar,
 	baseKind Kind,
 	checkStruct bool,
 ) {
-	if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
+	if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() {
 		return
 	}
 	kind := baseKind
-	isComp := dmlast.IsCompositeType(fv.Type)
+	isComp := dmlast.IsCompositeType(fv.Type())
 	if checkStruct && isComp {
 		kind = KindStruct
 	}
-	e.emitTag(fv.Name.Name, fv.Name.NodeSpan, kind, nil, "")
+	e.emitNamedTag(fv, kind, nil, "")
 	if isComp {
-		e.pushScope(kind, fv.Name.Name, nil, nil)
-		e.processCompositeMembers(fv.Type)
+		e.pushScope(kind, fv.Name().Name(), nil, nil)
+		e.processCompositeMembers(fv.Type())
 		e.popScope()
 	}
 }
 
-func (e *extractor) processIfDecl(node *dmlast.IfDecl) {
+func (e *extractor) processIfDecl(node dmlast.IfDecl) {
 	if node == nil {
 		return
 	}
-	e.processDecls(node.Body)
-	if node.ElseIf != nil {
-		e.processIfDecl(node.ElseIf)
+	e.processDecls(node.Then())
+	if node.ElseIf() != nil {
+		e.processIfDecl(node.ElseIf())
 	}
-	e.processDecls(node.Else)
+	e.processDecls(node.Else())
 }
 
 func (e *extractor) processCompositeMembers(t dmlast.TypeExpr) {
 	for _, fv := range dmlast.CompositeMembers(t) {
-		if fv == nil || fv.Name == nil || fv.Name.IsPlaceholder() {
+		if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() {
 			continue
 		}
-		e.emitTag(fv.Name.Name, fv.Name.NodeSpan, KindMember, nil, "")
+		e.emitNamedTag(fv, KindMember, nil, "")
 	}
 }
 
 // ExtractFileTags traverses a parsed DML AST and extracts all ctags symbols.
 func ExtractFileTags(
-	file *dmlast.File,
+	file dmlast.File,
 	filePath string,
 	opts ExtractOptions,
 ) []Tag {
@@ -462,21 +450,15 @@ func ExtractFileTags(
 		opts:     opts,
 	}
 
-	if file.Device != nil && file.Device.Name != nil &&
-		!file.Device.Name.IsPlaceholder() {
-		name := file.Device.Name.Name
-		indices := e.emitTag(
-			name,
-			file.Device.Name.NodeSpan,
-			KindDevice,
-			nil,
-			"",
-		)
+	if dev := file.Device(); dev != nil && dev.Name() != nil &&
+		!dev.Name().IsPlaceholder() {
+		name := dev.Name().Name()
+		indices := e.emitNamedTag(dev, KindDevice, nil, "")
 		e.deviceTagSeen = true
 		e.pushScope(KindDevice, name, nil, indices)
 	}
 
-	e.processDecls(file.Decls)
+	e.processDecls(file.Decls())
 
 	if e.deviceTagSeen {
 		e.popScope()

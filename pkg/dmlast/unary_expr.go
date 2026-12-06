@@ -4,13 +4,31 @@
 package dmlast
 
 // UnaryExpr represents a prefix or postfix unary operation.
-type UnaryExpr struct {
-	Op        TokenKind
-	X         Expr
-	IsPostfix bool
-	NodeSpan  Span
+type UnaryExpr interface {
+	Expr
+	Op() TokenKind
+	X() Expr
+	IsPostfix() bool
+	unaryExprNode()
 }
 
+type unaryExpr struct {
+	op        TokenKind
+	x         Expr
+	isPostfix bool
+	nodeSpan  Span
+}
+
+func (*unaryExpr) node()          {}
+func (*unaryExpr) exprNode()      {}
+func (*unaryExpr) unaryExprNode() {}
+
+// Kind returns KindUnaryExpr.
+func (*unaryExpr) Kind() NodeKind { return KindUnaryExpr }
+
 // Span returns the source span of the unary expression.
-func (u *UnaryExpr) Span() Span { return u.NodeSpan }
-func (*UnaryExpr) exprNode()    {}
+func (u *unaryExpr) Span() Span { return u.nodeSpan }
+
+func (u *unaryExpr) Op() TokenKind   { return u.op }
+func (u *unaryExpr) X() Expr         { return u.x }
+func (u *unaryExpr) IsPostfix() bool { return u.isPostfix }

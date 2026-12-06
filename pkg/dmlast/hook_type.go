@@ -4,11 +4,25 @@
 package dmlast
 
 // HookType represents a `hook(Params...)` type.
-type HookType struct {
-	Params   []*FieldVar
-	NodeSpan Span
+type HookType interface {
+	TypeExpr
+	FieldParamList
+	hookTypeNode()
 }
 
+type hookType struct {
+	params   []FieldVar
+	nodeSpan Span
+}
+
+func (*hookType) node()         {}
+func (*hookType) typeNode()     {}
+func (*hookType) hookTypeNode() {}
+
+// Kind returns KindHookType.
+func (*hookType) Kind() NodeKind { return KindHookType }
+
 // Span returns the source span of the hook type.
-func (h *HookType) Span() Span { return h.NodeSpan }
-func (*HookType) typeNode()    {}
+func (h *hookType) Span() Span { return h.nodeSpan }
+
+func (h *hookType) Params() []FieldVar { return h.params }

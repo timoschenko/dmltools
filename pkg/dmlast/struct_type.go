@@ -4,13 +4,28 @@
 package dmlast
 
 // StructType represents a `struct [Tag] [{ Fields... }]` type.
-type StructType struct {
-	Tag      *Ident
-	HasBody  bool
-	Fields   []*FieldVar
-	NodeSpan Span
+type StructType interface {
+	TaggedType
+	structTypeNode()
 }
 
+type structType struct {
+	tag      Ident
+	hasBody  bool
+	fields   []FieldVar
+	nodeSpan Span
+}
+
+func (*structType) node()           {}
+func (*structType) typeNode()       {}
+func (*structType) structTypeNode() {}
+
+// Kind returns KindStructType.
+func (*structType) Kind() NodeKind { return KindStructType }
+
 // Span returns the source span of the struct type.
-func (s *StructType) Span() Span { return s.NodeSpan }
-func (*StructType) typeNode()    {}
+func (s *structType) Span() Span { return s.nodeSpan }
+
+func (s *structType) Tag() Ident         { return s.tag }
+func (s *structType) HasBody() bool      { return s.hasBody }
+func (s *structType) Fields() []FieldVar { return s.fields }

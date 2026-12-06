@@ -19,21 +19,21 @@ func TestParseExampleAllSyntax_FullDeclsImports(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseFile(ParseFull) failed: %v", err)
 	}
-	if full.HasSyntaxErrors || len(full.Diagnostics) != 0 {
+	if full.HasSyntaxErrors() || len(full.Diagnostics()) != 0 {
 		t.Fatalf(
 			"unexpected syntax errors in example: %+v",
-			full.Diagnostics,
+			full.Diagnostics(),
 		)
 	}
-	if full.Version == nil || full.Version.Version != "1.4" {
-		t.Fatalf("expected version 1.4, got %+v", full.Version)
+	if full.Version() == nil || full.Version().Version() != "1.4" {
+		t.Fatalf("expected version 1.4, got %+v", full.Version())
 	}
-	if full.Device == nil || full.Device.Name == nil ||
-		full.Device.Name.Name != "DEVICE_NAME" {
-		t.Fatalf("expected device DEVICE_NAME, got %+v", full.Device)
+	if full.Device() == nil || full.Device().Name() == nil ||
+		full.Device().Name().Name() != "DEVICE_NAME" {
+		t.Fatalf("expected device DEVICE_NAME, got %+v", full.Device())
 	}
-	if len(full.Tokens) == 0 {
-		t.Fatal("expected ParseFull to populate File.Tokens")
+	if len(full.Tokens()) == 0 {
+		t.Fatal("expected ParseFull to populate File.Tokens()")
 	}
 
 	var badNodes int
@@ -41,14 +41,13 @@ func TestParseExampleAllSyntax_FullDeclsImports(t *testing.T) {
 	var stmtCount int
 	dmlast.Inspect(full, func(n dmlast.Node) bool {
 		switch s := n.(type) {
-		case *dmlast.BadDecl, *dmlast.BadStmt, *dmlast.BadExpr,
-			*dmlast.BadType:
+		case dmlast.BadNode:
 			badNodes++
 			t.Errorf("unexpected bad fallback node %T at %+v", s, s.Span())
-		case *dmlast.MethodDecl:
-			if s.Body != nil {
+		case dmlast.MethodDecl:
+			if s.Body() != nil {
 				methodBodies++
-				stmtCount += len(s.Body.List)
+				stmtCount += len(s.Body().Stmts())
 			}
 		}
 		return true
@@ -68,19 +67,20 @@ func TestParseExampleAllSyntax_FullDeclsImports(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseFile(ParseDeclsOnly) failed: %v", err)
 	}
-	if len(declsOnly.Tokens) != 0 {
+	if len(declsOnly.Tokens()) != 0 {
 		t.Fatalf(
-			"expected ParseDeclsOnly to omit File.Tokens, got %d",
-			len(declsOnly.Tokens),
+			"expected ParseDeclsOnly to omit File.Tokens(), got %d",
+			len(declsOnly.Tokens()),
 		)
 	}
 	var declsOnlyStmts int
-	dmlast.Inspect(declsOnly, func(n dmlast.Node) bool {
-		if m, ok := n.(*dmlast.MethodDecl); ok && m.Body != nil {
-			declsOnlyStmts += len(m.Body.List)
+	for m := range dmlast.Preorder[dmlast.MethodDecl](
+		dmlast.NewInspector(declsOnly),
+	) {
+		if m.Body() != nil {
+			declsOnlyStmts += len(m.Body().Stmts())
 		}
-		return true
-	})
+	}
 	if declsOnlyStmts != 0 {
 		t.Fatalf(
 			"expected ParseDeclsOnly to skip method statements, got %d",
@@ -92,15 +92,15 @@ func TestParseExampleAllSyntax_FullDeclsImports(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseFile(ParseImportsOnly) failed: %v", err)
 	}
-	if len(importsOnly.Tokens) != 0 {
-		t.Fatal("expected ParseImportsOnly to omit File.Tokens")
+	if len(importsOnly.Tokens()) != 0 {
+		t.Fatal("expected ParseImportsOnly to omit File.Tokens()")
 	}
 	if len(importsOnly.CollectImports()) == 0 {
 		t.Fatal("expected imports in example file")
 	}
-	for _, d := range importsOnly.Decls {
+	for _, d := range importsOnly.Decls() {
 		switch d.(type) {
-		case *dmlast.ImportDecl, *dmlast.IfDecl:
+		case dmlast.ImportDecl, dmlast.IfDecl:
 		default:
 			t.Fatalf(
 				"ParseImportsOnly should only emit ImportDecl/IfDecl, got %T",
@@ -132,19 +132,19 @@ func TestParseModesAndResilience(t *testing.T) {
 	}, "\n") + "\n"
 
 	f := dmlast.ParseString("broken.dml", code, dmlast.ParseFull)
-	if f == nil || f.Source == nil {
+	if f == nil || f.Source() == nil {
 		t.Fatal("expected non-nil File and Source on broken input")
 	}
-	if !f.HasSyntaxErrors || len(f.Diagnostics) == 0 {
+	if !f.HasSyntaxErrors() || len(f.Diagnostics()) == 0 {
 		t.Fatal("expected syntax errors to be reported")
 	}
-	if f.Bitorder == nil || f.Bitorder.Endian != "le" {
-		t.Fatalf("expected bitorder le, got %+v", f.Bitorder)
+	if f.Bitorder() == nil || f.Bitorder().Endian() != "le" {
+		t.Fatalf("expected bitorder le, got %+v", f.Bitorder())
 	}
-	if len(f.Provisionals) != 1 ||
-		len(f.Provisionals[0].Features) != 1 ||
-		f.Provisionals[0].Features[0].Name != "explicit_param_decls" {
-		t.Fatalf("unexpected provisional features: %+v", f.Provisionals)
+	if len(f.Provisionals()) != 1 ||
+		len(f.Provisionals()[0].Features()) != 1 ||
+		f.Provisionals()[0].Features()[0].Name() != "explicit_param_decls" {
+		t.Fatalf("unexpected provisional features: %+v", f.Provisionals())
 	}
 
 	imps := f.CollectImports()
@@ -153,19 +153,19 @@ func TestParseModesAndResilience(t *testing.T) {
 	}
 	wantPaths := []string{"first.dml", "cond.dml", "elif.dml", "else.dml"}
 	for i, want := range wantPaths {
-		if imps[i].Path != want {
-			t.Errorf("import[%d] = %q, want %q", i, imps[i].Path, want)
+		if imps[i].Path() != want {
+			t.Errorf("import[%d] = %q, want %q", i, imps[i].Path(), want)
 		}
 	}
 
 	// Verify ParseBuffer nil safety and ParseBytes equivalence.
 	nilFile := dmlast.ParseBuffer(nil, dmlast.ParseFull)
-	if nilFile == nil || nilFile.Source == nil {
-		t.Fatal("expected ParseBuffer(nil) to return empty non-nil *File")
+	if nilFile == nil || nilFile.Source() == nil {
+		t.Fatal("expected ParseBuffer(nil) to return empty non-nil File")
 	}
 	hb := stream.NewHashedBufferFromString("buf.dml", "dml 1.4;\ndevice d;\n")
 	bufFile := dmlast.ParseBuffer(hb, dmlast.ParseFull)
-	if bufFile.Source.Hash() != hb.Hash() {
+	if bufFile.Source().Hash() != hb.Hash() {
 		t.Fatal("expected ParseBuffer to preserve HashedBuffer hash")
 	}
 }
@@ -182,8 +182,9 @@ func TestParseBufferConcurrentAndReuse(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			f := dmlast.ParseBuffer(hb.Clone(), dmlast.ParseFull)
-			if f.HasSyntaxErrors || f.Device == nil || f.Device.Name == nil ||
-				f.Device.Name.Name != "conc_dev" {
+			if f.HasSyntaxErrors() || f.Device() == nil ||
+				f.Device().Name() == nil ||
+				f.Device().Name().Name() != "conc_dev" {
 				t.Errorf("unexpected parse result: %+v", f)
 			}
 		}()

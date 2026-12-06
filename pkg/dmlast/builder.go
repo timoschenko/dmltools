@@ -29,9 +29,9 @@ func buildFile(
 	errListener *dmlex.ErrorListener,
 	src *Source,
 	mode ParseMode,
-) *File {
-	out := &File{
-		Source: src,
+) File {
+	out := &fileNode{
+		source: src,
 	}
 
 	b := &builder{
@@ -62,23 +62,23 @@ func buildFile(
 			}
 		}
 		if dmlexFile.Parser.HasError() {
-			out.HasSyntaxErrors = true
+			out.hasSyntaxErrors = true
 		}
 	}
 
 	if errListener != nil && len(errListener.Errors) > 0 {
-		out.Diagnostics = make([]*Diagnostic, 0, len(errListener.Errors))
+		out.diagnostics = make([]*Diagnostic, 0, len(errListener.Errors))
 		for _, e := range errListener.Errors {
 			diag := wrapDiagnostic(e, src)
-			out.Diagnostics = append(out.Diagnostics, diag)
+			out.diagnostics = append(out.diagnostics, diag)
 			if !diag.IsWarning() {
-				out.HasSyntaxErrors = true
+				out.hasSyntaxErrors = true
 			}
 		}
 	}
 
 	if mode == ParseFull {
-		out.Tokens = b.tokens
+		out.tokens = b.tokens
 	}
 
 	if dmlTree == nil {
@@ -86,23 +86,23 @@ func buildFile(
 	}
 
 	if dmlTag := dmlTree.DmlTag(); dmlTag != nil {
-		out.Version = b.buildVersionDecl(dmlTag)
+		out.version = b.buildVersionDecl(dmlTag)
 	}
 	if provTag := dmlTree.ProvisionalTag(); provTag != nil &&
 		mode != ParseImportsOnly {
 		if prov := b.buildProvisionalDecl(provTag); prov != nil {
-			out.Provisionals = append(out.Provisionals, prov)
+			out.provisionals = append(out.provisionals, prov)
 		}
 	}
 	if devTag := dmlTree.DeviceTag(); devTag != nil {
-		out.Device = b.buildDeviceDecl(devTag)
+		out.device = b.buildDeviceDecl(devTag)
 	}
 	if bitTag := dmlTree.BitorderTag(); bitTag != nil &&
 		mode != ParseImportsOnly {
-		out.Bitorder = b.buildBitorderDecl(bitTag)
+		out.bitorder = b.buildBitorderDecl(bitTag)
 	}
 	if stmts := dmlTree.DeviceStatements(); stmts != nil {
-		out.Decls = b.buildDeviceStatements(stmts)
+		out.decls = b.buildDeviceStatements(stmts)
 	}
 
 	return out
@@ -147,13 +147,13 @@ func (b *builder) buildTokenSlice() {
 			b.rawToTokIdx[rawIdx] = idx
 		}
 		b.tokens = append(b.tokens, Token{
-			Kind:    kind,
-			Channel: ch,
-			Text:    tok.GetText(),
-			Span:    b.tokSpan(tok),
-			Index:   idx,
-			Line:    tok.GetLine(),
-			Column:  tok.GetColumn() + 1,
+			kind:    kind,
+			channel: ch,
+			text:    tok.GetText(),
+			span:    b.tokSpan(tok),
+			index:   idx,
+			line:    tok.GetLine(),
+			column:  tok.GetColumn() + 1,
 		})
 	}
 }
@@ -192,7 +192,7 @@ func (b *builder) tokSpan(tok antlr.Token) Span {
 		return InvalidSpan
 	}
 	if tok.GetStop() < tok.GetStart() {
-		return Span{Start: start, End: start}
+		return Span{start: start, end: start}
 	}
 	stopRune := tok.GetStop()
 	end := b.toByteOffset(stopRune + 1)
@@ -202,7 +202,7 @@ func (b *builder) tokSpan(tok antlr.Token) Span {
 	if end < start {
 		end = start
 	}
-	return Span{Start: start, End: end}
+	return Span{start: start, end: end}
 }
 
 func (b *builder) ruleSpan(ctx antlr.ParserRuleContext) Span {
@@ -225,12 +225,12 @@ func (b *builder) ruleSpan(ctx antlr.ParserRuleContext) Span {
 				end = e
 			}
 		} else if stopTok.GetStop() >= startTok.GetStart() {
-			if sp := b.tokSpan(stopTok); sp.IsValid() && sp.End >= start {
-				end = sp.End
+			if sp := b.tokSpan(stopTok); sp.IsValid() && sp.end >= start {
+				end = sp.end
 			}
 		}
 	}
-	return Span{Start: start, End: end}
+	return Span{start: start, end: end}
 }
 
 func spanMerge(a, c Span) Span {
@@ -241,12 +241,12 @@ func spanMerge(a, c Span) Span {
 		return a
 	}
 	return Span{
-		Start: min(a.Start, c.Start),
-		End:   max(a.End, c.End),
+		start: min(a.start, c.start),
+		end:   max(a.end, c.end),
 	}
 }
 
-func (b *builder) identFromRule(ctx antlr.ParserRuleContext) *Ident {
+func (b *builder) identFromRule(ctx antlr.ParserRuleContext) Ident {
 	if ctx == nil || ctx.GetStart() == nil {
 		return nil
 	}
@@ -266,32 +266,32 @@ func (b *builder) identFromRule(ctx antlr.ParserRuleContext) *Ident {
 	if name == "" || name == "<missing IDENTIFIER>" {
 		return nil
 	}
-	return &Ident{
-		Name:     name,
-		NodeSpan: b.ruleSpan(ctx),
-		TokIdx:   b.mapTokIdx(tok),
+	return &identNode{
+		name:     name,
+		nodeSpan: b.ruleSpan(ctx),
+		tokIdx:   b.mapTokIdx(tok),
 	}
 }
 
-func (b *builder) buildObjident(ctx dmlex.IObjidentContext) *Ident {
+func (b *builder) buildObjident(ctx dmlex.IObjidentContext) Ident {
 	if ctx == nil {
 		return nil
 	}
 	return b.identFromRule(ctx)
 }
 
-func (b *builder) buildIdent(ctx dmlex.IIdentContext) *Ident {
+func (b *builder) buildIdent(ctx dmlex.IIdentContext) Ident {
 	if ctx == nil {
 		return nil
 	}
 	return b.identFromRule(ctx)
 }
 
-func (b *builder) buildObjidentList(ids []dmlex.IObjidentContext) []*Ident {
+func (b *builder) buildObjidentList(ids []dmlex.IObjidentContext) []Ident {
 	if len(ids) == 0 {
 		return nil
 	}
-	out := make([]*Ident, 0, len(ids))
+	out := make([]Ident, 0, len(ids))
 	for _, oid := range ids {
 		if id := b.buildObjident(oid); id != nil {
 			out = append(out, id)
@@ -300,12 +300,12 @@ func (b *builder) buildObjidentList(ids []dmlex.IObjidentContext) []*Ident {
 	return out
 }
 
-func (b *builder) buildIdentList(il dmlex.IIdentListContext) []*Ident {
+func (b *builder) buildIdentList(il dmlex.IIdentListContext) []Ident {
 	if il == nil {
 		return nil
 	}
 	raw := il.AllIdent()
-	out := make([]*Ident, 0, len(raw))
+	out := make([]Ident, 0, len(raw))
 	for _, idCtx := range raw {
 		if id := b.buildIdent(idCtx); id != nil {
 			out = append(out, id)
@@ -316,7 +316,7 @@ func (b *builder) buildIdentList(il dmlex.IIdentListContext) []*Ident {
 
 func (b *builder) extractDocComment(
 	ctx antlr.ParserRuleContext,
-) *CommentGroup {
+) CommentGroup {
 	if b.mode == ParseImportsOnly || b.cts == nil || ctx == nil {
 		return nil
 	}
@@ -337,7 +337,7 @@ func (b *builder) extractDocComment(
 	prevDefaultEndLine := b.prevDefaultTokenEndLine(startIdx)
 	nextExpectedLine := startTok.GetLine()
 
-	var collected []*Comment
+	var collected []Comment
 	for _, ht := range slices.Backward(hidden) {
 		if ht == nil {
 			continue
@@ -356,10 +356,10 @@ func (b *builder) extractDocComment(
 		if endLine < nextExpectedLine-1 {
 			break
 		}
-		collected = append(collected, &Comment{
-			Text:     text,
-			NodeSpan: b.tokSpan(ht),
-			TokIdx:   b.mapTokIdx(ht),
+		collected = append(collected, &commentNode{
+			text:     text,
+			nodeSpan: b.tokSpan(ht),
+			tokIdx:   b.mapTokIdx(ht),
 		})
 		nextExpectedLine = ht.GetLine()
 	}
@@ -371,7 +371,7 @@ func (b *builder) extractDocComment(
 	for i, j := 0, len(collected)-1; i < j; i, j = i+1, j-1 {
 		collected[i], collected[j] = collected[j], collected[i]
 	}
-	return &CommentGroup{List: collected}
+	return &commentGroup{list: collected}
 }
 
 func (b *builder) prevDefaultTokenEndLine(beforeRawIdx int) int {

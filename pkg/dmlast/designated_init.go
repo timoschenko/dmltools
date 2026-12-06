@@ -4,12 +4,28 @@
 package dmlast
 
 // DesignatedInit represents `.Field = Value` inside a compound initializer.
-type DesignatedInit struct {
-	Field    *Ident
-	Value    Expr
-	NodeSpan Span
+type DesignatedInit interface {
+	Expr
+	Field() Ident
+	Value() Expr
+	designatedInitNode()
 }
 
+type designatedInit struct {
+	field    Ident
+	value    Expr
+	nodeSpan Span
+}
+
+func (*designatedInit) node()               {}
+func (*designatedInit) exprNode()           {}
+func (*designatedInit) designatedInitNode() {}
+
+// Kind returns KindDesignatedInit.
+func (*designatedInit) Kind() NodeKind { return KindDesignatedInit }
+
 // Span returns the source span of the designated initializer.
-func (d *DesignatedInit) Span() Span { return d.NodeSpan }
-func (*DesignatedInit) exprNode()    {}
+func (d *designatedInit) Span() Span { return d.nodeSpan }
+
+func (d *designatedInit) Field() Ident { return d.field }
+func (d *designatedInit) Value() Expr  { return d.value }

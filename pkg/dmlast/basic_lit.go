@@ -4,13 +4,31 @@
 package dmlast
 
 // BasicLit represents a numeric, char, or string literal expression.
-type BasicLit struct {
-	Kind     TokenKind
-	Value    string
-	TokIdx   int
-	NodeSpan Span
+type BasicLit interface {
+	Expr
+	TokenNode
+	TokenKind() TokenKind
+	Value() string
+	basicLitNode()
 }
 
+type basicLit struct {
+	kind     TokenKind
+	value    string
+	tokIdx   int
+	nodeSpan Span
+}
+
+func (*basicLit) node()         {}
+func (*basicLit) exprNode()     {}
+func (*basicLit) basicLitNode() {}
+
+// Kind returns KindBasicLit.
+func (*basicLit) Kind() NodeKind { return KindBasicLit }
+
 // Span returns the source span of the literal.
-func (b *BasicLit) Span() Span { return b.NodeSpan }
-func (*BasicLit) exprNode()    {}
+func (b *basicLit) Span() Span { return b.nodeSpan }
+
+func (b *basicLit) TokenKind() TokenKind { return b.kind }
+func (b *basicLit) Value() string        { return b.value }
+func (b *basicLit) TokIdx() int          { return b.tokIdx }

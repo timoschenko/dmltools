@@ -61,6 +61,64 @@ func TestConsumerImportBoundaries(t *testing.T) {
 	}
 }
 
+func TestDmlastHasNoExportedStructFields(t *testing.T) {
+	dir := repoPath(t, "pkg/dmlast")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir(%s): %v", dir, err)
+	}
+
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") ||
+			strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		fullPath := filepath.Join(dir, entry.Name())
+		file, parseErr := parser.ParseFile(fset, fullPath, nil, 0)
+		if parseErr != nil {
+			t.Fatalf("ParseFile(%s): %v", fullPath, parseErr)
+		}
+
+		for _, decl := range file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				ts, ok := spec.(*ast.TypeSpec)
+				if !ok || !ts.Name.IsExported() {
+					continue
+				}
+				st, ok := ts.Type.(*ast.StructType)
+				if !ok || st.Fields == nil {
+					continue
+				}
+				for _, field := range st.Fields.List {
+					if len(field.Names) == 0 {
+						t.Errorf(
+							"%s: exported struct %s has embedded field",
+							entry.Name(),
+							ts.Name.Name,
+						)
+						continue
+					}
+					for _, fn := range field.Names {
+						if fn.IsExported() {
+							t.Errorf(
+								"%s: exported struct %s has exported field %s",
+								entry.Name(),
+								ts.Name.Name,
+								fn.Name,
+							)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestDmlastPublicAPIIsGrammarIndependent(t *testing.T) {
 	dir := repoPath(t, "pkg/dmlast")
 	entries, err := os.ReadDir(dir)

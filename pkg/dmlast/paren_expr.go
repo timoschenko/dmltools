@@ -4,11 +4,25 @@
 package dmlast
 
 // ParenExpr represents a parenthesized expression `(X)`.
-type ParenExpr struct {
-	X        Expr
-	NodeSpan Span
+type ParenExpr interface {
+	Expr
+	X() Expr
+	parenExprNode()
 }
 
+type parenExpr struct {
+	x        Expr
+	nodeSpan Span
+}
+
+func (*parenExpr) node()          {}
+func (*parenExpr) exprNode()      {}
+func (*parenExpr) parenExprNode() {}
+
+// Kind returns KindParenExpr.
+func (*parenExpr) Kind() NodeKind { return KindParenExpr }
+
 // Span returns the source span of the parenthesized expression.
-func (p *ParenExpr) Span() Span { return p.NodeSpan }
-func (*ParenExpr) exprNode()    {}
+func (p *parenExpr) Span() Span { return p.nodeSpan }
+
+func (p *parenExpr) X() Expr { return p.x }

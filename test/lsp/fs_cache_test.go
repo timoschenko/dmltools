@@ -267,6 +267,9 @@ func TestFsCache_GetOrParse_CachingAndInvalidation(t *testing.T) {
 	if err != nil || buf1 == nil || tree1 == nil || syms1 == nil {
 		t.Fatalf("GetOrParse disk failed: err=%v", err)
 	}
+	if buf1.Index() != 0 {
+		t.Fatalf("expected disk buf index 0, got %d", buf1.Index())
+	}
 	if _, ok := syms1.GlobalScope.Symbols["C1"]; !ok {
 		t.Fatalf("expected C1 in disk symbols")
 	}
@@ -503,5 +506,54 @@ func TestFsCache_DocumentSymbolsDiskCachingAndInvalidation(t *testing.T) {
 	}
 	if len(syms3) != 1 || syms3[0].Name != "b2" {
 		t.Fatalf("expected [b2], got %+v (stale cache detected)", syms3)
+	}
+}
+
+func TestFsCache_DiskCachePreservesInspectorAndSpans(t *testing.T) {
+	cache := lsp.NewFsCache()
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "disk_preserve.dml")
+	content := "dml 1.4;\nbank b { register r size 4; }\n"
+	if err := os.WriteFile(filePath, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	buf1, tree1, insp1, syms1, err := cache.GetOrParseWithInspector(filePath)
+	if err != nil || tree1 == nil || insp1 == nil || syms1 == nil {
+		t.Fatalf("GetOrParseWithInspector failed: err=%v", err)
+	}
+	if buf1.Index() != 0 {
+		t.Fatalf(
+			"expected GetOrParseWithInspector buf index 0, got %d",
+			buf1.Index(),
+		)
+	}
+
+	if tokens, err := lsp.ComputeSemanticTokens(
+		ctx,
+		cache,
+		filePath,
+	); err != nil || tokens == nil {
+		t.Fatalf("ComputeSemanticTokens failed: %v", err)
+	}
+	if docSyms, err := lsp.ComputeDocumentSymbols(
+		ctx,
+		cache,
+		filePath,
+	); err != nil || len(docSyms) != 1 {
+		t.Fatalf("ComputeDocumentSymbols failed: err=%v syms=%+v", err, docSyms)
+	}
+
+	_, tree2, insp2, syms2, err := cache.GetOrParseWithInspector(filePath)
+	if err != nil {
+		t.Fatalf("second GetOrParseWithInspector failed: %v", err)
+	}
+	if tree2 != tree1 || insp2 != insp1 || syms2 != syms1 {
+		t.Fatalf(
+			"expected disk cache to preserve AST, Inspector, and Symbols across readers",
+		)
 	}
 }

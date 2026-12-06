@@ -11,7 +11,7 @@ const (
 	// doc comments, and the full token stream.
 	ParseFull ParseMode = iota
 	// ParseDeclsOnly lowers file headers, declarations, doc comments, and
-	// composite type members while skipping method bodies and File.Tokens.
+	// composite type members while skipping method bodies and File.Tokens().
 	ParseDeclsOnly
 	// ParseImportsOnly lowers only the file version, device directive, and
 	// top-level import declarations (including inside #if / #else blocks).

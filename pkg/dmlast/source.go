@@ -75,11 +75,11 @@ func (s *Source) LineCount() int {
 
 // Text returns the source substring covered by span without copying.
 func (s *Source) Text(span Span) string {
-	if s == nil || !span.IsValid() || span.Start >= len(s.content) {
+	if s == nil || !span.IsValid() || span.start >= len(s.content) {
 		return ""
 	}
-	end := min(span.End, len(s.content))
-	return s.content[span.Start:end]
+	end := min(span.end, len(s.content))
+	return s.content[span.start:end]
 }
 
 // LineText returns the raw text of the 1-based line without trailing CR/LF.
@@ -149,13 +149,13 @@ func (s *Source) UTF16Range(span Span) LineColRange {
 	if s == nil || !span.IsValid() {
 		return LineColRange{}
 	}
-	sl, sc := s.UTF16Pos(span.Start)
-	el, ec := s.UTF16Pos(span.End)
+	sl, sc := s.UTF16Pos(span.start)
+	el, ec := s.UTF16Pos(span.end)
 	return LineColRange{
-		StartLine: sl,
-		StartChar: sc,
-		EndLine:   el,
-		EndChar:   ec,
+		startLine: sl,
+		startChar: sc,
+		endLine:   el,
+		endChar:   ec,
 	}
 }
 
@@ -164,11 +164,11 @@ func (s *Source) Position(offset int) Position {
 	line1, col1 := s.LineCol(offset)
 	_, char0 := s.UTF16Pos(offset)
 	return Position{
-		Filename: s.Filename(),
-		Offset:   max(0, offset),
-		Line:     line1,
-		Column:   col1,
-		UTF16Col: char0,
+		filename: s.Filename(),
+		offset:   max(0, offset),
+		line:     line1,
+		column:   col1,
+		utf16Col: char0,
 	}
 }
 

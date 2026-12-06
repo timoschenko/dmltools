@@ -11,42 +11,6 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
-type MethodCollector struct {
-	*lex.BasedmlListener
-	t       *testing.T
-	Methods map[string]lex.IMethodUnifiedContext
-}
-
-func NewMethodCollector(t *testing.T) *MethodCollector {
-	return &MethodCollector{
-		BasedmlListener: new(lex.BasedmlListener),
-		t:               t,
-		Methods:         make(map[string]lex.IMethodUnifiedContext),
-	}
-}
-
-func (v *MethodCollector) EnterMethodUnifiedDeclaration(
-	ctx *lex.MethodUnifiedDeclarationContext,
-) {
-	name := lex.MethodName(ctx) // TODO: use qname instead
-	if _, ok := v.Methods[name]; ok {
-		v.t.Errorf("Method '%s' already defined", name)
-	} else {
-		v.Methods[name] = ctx
-	}
-}
-
-func (v *MethodCollector) EnterMethodUnifiedDefinition(
-	ctx *lex.MethodUnifiedDefinitionContext,
-) {
-	name := lex.MethodName(ctx) // TODO: use qname instead
-	if _, ok := v.Methods[name]; ok {
-		v.t.Errorf("Method '%s' already defined", name)
-	} else {
-		v.Methods[name] = ctx
-	}
-}
-
 func ParseDmlFileFromText(
 	t *testing.T,
 	data string,

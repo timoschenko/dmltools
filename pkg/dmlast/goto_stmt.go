@@ -4,11 +4,25 @@
 package dmlast
 
 // GotoStmt represents a `goto label;` statement.
-type GotoStmt struct {
-	Label    *Ident
-	NodeSpan Span
+type GotoStmt interface {
+	Stmt
+	Label() Ident
+	gotoStmtNode()
 }
 
+type gotoStmt struct {
+	label    Ident
+	nodeSpan Span
+}
+
+func (*gotoStmt) node()         {}
+func (*gotoStmt) stmtNode()     {}
+func (*gotoStmt) gotoStmtNode() {}
+
+// Kind returns KindGotoStmt.
+func (*gotoStmt) Kind() NodeKind { return KindGotoStmt }
+
 // Span returns the source span of the goto statement.
-func (g *GotoStmt) Span() Span { return g.NodeSpan }
-func (*GotoStmt) stmtNode()    {}
+func (g *gotoStmt) Span() Span { return g.nodeSpan }
+
+func (g *gotoStmt) Label() Ident { return g.label }

@@ -144,7 +144,86 @@ TBD
 
 ---
 
-## 3. Troubleshooting & Debug Logging
+## 3. Server Configuration (`include` & `define`)
+
+`dmlsp` accepts per-file wildcard configuration under the `"dmlsp"` settings key via:
+- `initializationOptions` (`{ "dmlsp": { ... } }`),
+- `workspace/didChangeConfiguration` (`{ "dmlsp": { ... } }`), or
+- `workspace/configuration` pull (section `"dmlsp"`) when the client supports `workspace.configuration` and initial settings are omitted.
+
+### Configuration Schema
+
+See [`config.schema.json`](config.schema.json) for the formal JSON Schema (Draft 2020-12).
+
+```json
+{
+  "dmlsp": {
+    "include": {
+      "*": ["/path/to/simics/dml"],
+      "common/*": [
+        "/path/that/unlocks/only/for/files/in/common",
+        "and/some/more"
+      ]
+    },
+    "define": {
+      "pci*": {
+        "pcie_version": "6p1",
+        "use_common": true,
+        "lanes": 16,
+        "deprecated_flag": null
+      }
+    }
+  }
+}
+```
+
+#### Rules & Precedence
+
+- **Wildcard Matching** (gitignore-style globs against workspace-relative POSIX paths):
+  - Patterns **without `/`** (such as `"*"` or `"pci*"`) match any file basename anywhere in the workspace (and out-of-workspace files).
+  - Patterns **with `/`** (such as `"common/*"` or `"common/**"`) are anchored to `workspaceRoot`, with `*` matching a single path segment and `**` matching recursively.
+- **`include` (`-I`)**:
+  - Relative include directories are resolved against `workspaceRoot`; absolute paths are used as-is.
+  - Matching patterns are merged from global/less-specific to more-specific (deduplicated).
+  - Import search order for each file: importing file's directory -> matching `include` directories -> `workspaceRoot` (checking `<dir>/1.4/<import>` then `<dir>/<import>`).
+- **`define` (`-D`)**:
+  - Values may be DML literals (`bool`, integer, float, string) or `null` (which undefines an inherited define from a less-specific pattern).
+  - Matching patterns are merged with more-specific overriding less-specific.
+  - Note: `define` entries are currently validated and exposed via the `pkg/lsp` configuration API; `#if` / `#else` compile-time evaluation in diagnostics and navigation is planned for a follow-up.
+- **Atomic Validation**: Unknown keys or invalid patterns/values reject the entire configuration update, preserve the previous valid configuration, and report an error via `window/showMessage`.
+
+### Editor Examples
+
+- **Neovim (`vim.lsp.config`)**:
+  ```lua
+  vim.lsp.config("dmlsp", {
+    cmd = { "dmlsp" },
+    filetypes = { "dml" },
+    root_markers = { ".git" },
+    settings = {
+      dmlsp = {
+        include = {
+          ["*"] = { "/path/to/simics/dml" },
+          ["common/*"] = { "extra/include" },
+        },
+      },
+    },
+  })
+  ```
+- **VS Code (`glspc`)**:
+  ```json
+  "glspc.initializationOptions": {
+    "dmlsp": {
+      "include": {
+        "*": ["/path/to/simics/dml"]
+      }
+    }
+  }
+  ```
+
+---
+
+## 4. Troubleshooting & Debug Logging
 
 If diagnostics or Go to Definition do not behave as expected,
 enable verbose logging and write logs to a file by passing `--verbose`
@@ -172,4 +251,4 @@ tail -f /tmp/dmlsp.log
 ```
 
 Logs include client initialization details, the detected workspace root URI,
-document open/edit/save/close events, and Go-to-Definition lookup coordinates.
+document open/edit/save/close events, and code navigation lookup coordinates.

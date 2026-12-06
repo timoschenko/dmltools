@@ -4,17 +4,38 @@
 package dmlast
 
 // SelectStmt represents a `select` or `#select` statement.
-type SelectStmt struct {
-	IsPreproc bool
-	Var       *Ident
-	Iter      Expr
-	Where     Expr
-	Body      Stmt
-	Else      Stmt
-	ScopeSpan Span
-	NodeSpan  Span
+type SelectStmt interface {
+	IterStmt
+	Where() Expr
+	Else() Stmt
+	selectStmtNode()
 }
 
+type selectStmt struct {
+	isPreproc bool
+	varIdent  Ident
+	iter      Expr
+	where     Expr
+	body      Stmt
+	elseStmt  Stmt
+	scopeSpan Span
+	nodeSpan  Span
+}
+
+func (*selectStmt) node()           {}
+func (*selectStmt) stmtNode()       {}
+func (*selectStmt) selectStmtNode() {}
+
+// Kind returns KindSelectStmt.
+func (*selectStmt) Kind() NodeKind { return KindSelectStmt }
+
 // Span returns the source span of the select statement.
-func (s *SelectStmt) Span() Span { return s.NodeSpan }
-func (*SelectStmt) stmtNode()    {}
+func (s *selectStmt) Span() Span { return s.nodeSpan }
+
+func (s *selectStmt) IsPreproc() bool { return s.isPreproc }
+func (s *selectStmt) Var() Ident      { return s.varIdent }
+func (s *selectStmt) Iter() Expr      { return s.iter }
+func (s *selectStmt) Where() Expr     { return s.where }
+func (s *selectStmt) Body() Stmt      { return s.body }
+func (s *selectStmt) Else() Stmt      { return s.elseStmt }
+func (s *selectStmt) ScopeSpan() Span { return s.scopeSpan }

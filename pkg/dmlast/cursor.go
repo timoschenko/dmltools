@@ -38,12 +38,15 @@ func (c Cursor) Parent() (Cursor, bool) {
 	return Cursor{in: c.in, index: parentIdx}, true
 }
 
-// Enclosing returns the nearest ancestor (starting at c) matching any of types.
-func (c Cursor) Enclosing(types ...Node) (Cursor, bool) {
+// Enclosing returns the nearest ancestor (starting at c) matching any of kinds.
+func (c Cursor) Enclosing(kinds ...NodeKind) (Cursor, bool) {
 	if !c.Valid() {
 		return Cursor{}, false
 	}
-	mask := maskOf(types)
+	return c.enclosingMask(maskOf(kinds))
+}
+
+func (c Cursor) enclosingMask(mask nodeMask) (Cursor, bool) {
 	for cur := c; cur.Valid(); {
 		ev := &cur.in.events[cur.index]
 		if mask.has(ev.typ) {
@@ -75,30 +78,39 @@ func (c Cursor) Children() iter.Seq[Cursor] {
 	}
 }
 
-// Preorder yields c and all descendants matching types in depth-first order.
-func (c Cursor) Preorder(types ...Node) iter.Seq[Cursor] {
+// Preorder yields c and all descendants matching kinds in depth-first order.
+// If kinds is empty, all nodes in the subtree are yielded.
+func (c Cursor) Preorder(kinds ...NodeKind) iter.Seq[Cursor] {
 	return func(yield func(Cursor) bool) {
 		if !c.Valid() {
 			return
 		}
-		mask := maskOf(types)
-		popIdx := c.in.events[c.index].index
-		for i := c.index; i < popIdx; {
-			ev := &c.in.events[i]
-			if ev.index > i { // push
-				if !ev.mask.intersects(mask) {
-					i = ev.index + 1
-					continue
-				}
-				if mask.has(ev.typ) {
-					if !yield(Cursor{in: c.in, index: i}) {
-						return
-					}
+		c.preorderMask(maskOf(kinds), yield)
+	}
+}
+
+func (c Cursor) preorderMask(mask nodeMask, yield func(Cursor) bool) {
+	popIdx := c.in.events[c.index].index
+	for i := c.index; i < popIdx; {
+		ev := &c.in.events[i]
+		if ev.index > i { // push
+			if !ev.mask.intersects(mask) {
+				i = ev.index + 1
+				continue
+			}
+			if mask.has(ev.typ) {
+				if !yield(Cursor{in: c.in, index: i}) {
+					return
 				}
 			}
-			i++
 		}
+		i++
 	}
+}
+
+func docContains(n Node, offset int) bool {
+	docNode, ok := n.(Documented)
+	return ok && docNode.Doc() != nil && docNode.Doc().Span().Contains(offset)
 }
 
 // FindByPos locates the innermost descendant (or c itself) whose Span contains
@@ -107,27 +119,58 @@ func (c Cursor) FindByPos(offset int) (Cursor, bool) {
 	if !c.Valid() {
 		return Cursor{}, false
 	}
-	if sp := c.Node().Span(); sp.IsValid() && !sp.Contains(offset) {
+	rootSpan := c.Node().Span()
+	_, rootIsType := c.Node().(TypeExpr)
+	if rootSpan.IsValid() && !rootSpan.Contains(offset) && !rootIsType {
 		return Cursor{}, false
 	}
-	cur := c
-	for {
-		var next Cursor
-		bestLen := -1
+
+	var best Cursor
+	bestLen := -1
+	bestStrict := false
+	matched := false
+	if !rootSpan.IsValid() || rootSpan.Contains(offset) {
+		best = c
+		matched = true
+		if rootSpan.IsValid() {
+			bestLen = rootSpan.End() - rootSpan.Start()
+			bestStrict = offset < rootSpan.End()
+		}
+	}
+
+	consider := func(cur Cursor) {
+		sp := cur.Node().Span()
+		if !sp.IsValid() || !sp.Contains(offset) {
+			return
+		}
+		strict := offset < sp.End()
+		spanLen := sp.End() - sp.Start()
+		if !matched || (strict && !bestStrict) ||
+			(strict == bestStrict && (bestLen < 0 || spanLen <= bestLen)) {
+			best = cur
+			bestLen = spanLen
+			bestStrict = strict
+			matched = true
+		}
+	}
+
+	var walk func(cur Cursor)
+	walk = func(cur Cursor) {
 		for child := range cur.Children() {
 			sp := child.Node().Span()
-			if !sp.IsValid() || !sp.Contains(offset) {
-				continue
-			}
-			spanLen := sp.End - sp.Start
-			if bestLen < 0 || spanLen < bestLen {
-				bestLen = spanLen
-				next = child
+			_, isType := child.Node().(TypeExpr)
+			if sp.IsValid() && sp.Contains(offset) {
+				consider(child)
+				walk(child)
+			} else if isType || !sp.IsValid() ||
+				docContains(child.Node(), offset) {
+				walk(child)
 			}
 		}
-		if !next.Valid() {
-			return cur, true
-		}
-		cur = next
 	}
+	walk(c)
+	if !matched {
+		return Cursor{}, false
+	}
+	return best, true
 }

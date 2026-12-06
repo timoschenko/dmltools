@@ -10,43 +10,37 @@ const SupportedDmlVersion = dmlex.SupportedDmlVersion
 
 // CollectImports returns all top-level ImportDecl nodes in f in source order,
 // including imports nested inside top-level #if / #else directives.
-func CollectImports(f *File) []*ImportDecl {
+func CollectImports(f File) []ImportDecl {
 	if f == nil {
 		return nil
 	}
-	var out []*ImportDecl
-	collectImportsFromDecls(f.Decls, &out)
+	var out []ImportDecl
+	collectImportsFromDecls(f.Decls(), &out)
 	return out
 }
 
-// CollectImports returns all top-level ImportDecl nodes in f in source order,
-// including imports nested inside top-level #if / #else directives.
-func (f *File) CollectImports() []*ImportDecl {
-	return CollectImports(f)
-}
-
-func collectImportsFromDecls(decls []Decl, out *[]*ImportDecl) {
+func collectImportsFromDecls(decls []Decl, out *[]ImportDecl) {
 	for _, d := range decls {
 		switch node := d.(type) {
-		case *ImportDecl:
+		case ImportDecl:
 			if node != nil {
 				*out = append(*out, node)
 			}
-		case *IfDecl:
+		case IfDecl:
 			collectImportsFromIfDecl(node, out)
 		}
 	}
 }
 
-func collectImportsFromIfDecl(ifDecl *IfDecl, out *[]*ImportDecl) {
-	if ifDecl == nil {
+func collectImportsFromIfDecl(decl IfDecl, out *[]ImportDecl) {
+	if decl == nil {
 		return
 	}
-	collectImportsFromDecls(ifDecl.Body, out)
-	if ifDecl.ElseIf != nil {
-		collectImportsFromIfDecl(ifDecl.ElseIf, out)
+	collectImportsFromDecls(decl.Then(), out)
+	if decl.ElseIf() != nil {
+		collectImportsFromIfDecl(decl.ElseIf(), out)
 	}
-	collectImportsFromDecls(ifDecl.Else, out)
+	collectImportsFromDecls(decl.Else(), out)
 }
 
 // ResolveImportPath resolves a DML import path according to dmlc search rules.

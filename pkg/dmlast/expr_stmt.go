@@ -4,11 +4,25 @@
 package dmlast
 
 // ExprStmt represents a standalone expression statement.
-type ExprStmt struct {
-	X        Expr
-	NodeSpan Span
+type ExprStmt interface {
+	Stmt
+	X() Expr
+	exprStmtNode()
 }
 
+type exprStmt struct {
+	x        Expr
+	nodeSpan Span
+}
+
+func (*exprStmt) node()         {}
+func (*exprStmt) stmtNode()     {}
+func (*exprStmt) exprStmtNode() {}
+
+// Kind returns KindExprStmt.
+func (*exprStmt) Kind() NodeKind { return KindExprStmt }
+
 // Span returns the source span of the expression statement.
-func (e *ExprStmt) Span() Span { return e.NodeSpan }
-func (*ExprStmt) stmtNode()    {}
+func (e *exprStmt) Span() Span { return e.nodeSpan }
+
+func (e *exprStmt) X() Expr { return e.x }

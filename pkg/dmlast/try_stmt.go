@@ -4,12 +4,28 @@
 package dmlast
 
 // TryStmt represents a `try body catch handler` statement.
-type TryStmt struct {
-	Body     Stmt
-	Catch    Stmt
-	NodeSpan Span
+type TryStmt interface {
+	Stmt
+	Body() Stmt
+	Catch() Stmt
+	tryStmtNode()
 }
 
+type tryStmt struct {
+	body     Stmt
+	catch    Stmt
+	nodeSpan Span
+}
+
+func (*tryStmt) node()        {}
+func (*tryStmt) stmtNode()    {}
+func (*tryStmt) tryStmtNode() {}
+
+// Kind returns KindTryStmt.
+func (*tryStmt) Kind() NodeKind { return KindTryStmt }
+
 // Span returns the source span of the try statement.
-func (t *TryStmt) Span() Span { return t.NodeSpan }
-func (*TryStmt) stmtNode()    {}
+func (t *tryStmt) Span() Span { return t.nodeSpan }
+
+func (t *tryStmt) Body() Stmt  { return t.body }
+func (t *tryStmt) Catch() Stmt { return t.catch }

@@ -4,14 +4,34 @@
 package dmlast
 
 // BitSliceExpr represents a bit-slicing expression `X[MSB:LSB, Endian]`.
-type BitSliceExpr struct {
-	X        Expr
-	MSB      Expr
-	LSB      Expr
-	Endian   *Ident
-	NodeSpan Span
+type BitSliceExpr interface {
+	Expr
+	X() Expr
+	MSB() Expr
+	LSB() Expr
+	Endian() Ident
+	bitSliceExprNode()
 }
 
+type bitSliceExpr struct {
+	x        Expr
+	msb      Expr
+	lsb      Expr
+	endian   Ident
+	nodeSpan Span
+}
+
+func (*bitSliceExpr) node()             {}
+func (*bitSliceExpr) exprNode()         {}
+func (*bitSliceExpr) bitSliceExprNode() {}
+
+// Kind returns KindBitSliceExpr.
+func (*bitSliceExpr) Kind() NodeKind { return KindBitSliceExpr }
+
 // Span returns the source span of the bit-slice expression.
-func (b *BitSliceExpr) Span() Span { return b.NodeSpan }
-func (*BitSliceExpr) exprNode()    {}
+func (b *bitSliceExpr) Span() Span { return b.nodeSpan }
+
+func (b *bitSliceExpr) X() Expr       { return b.x }
+func (b *bitSliceExpr) MSB() Expr     { return b.msb }
+func (b *bitSliceExpr) LSB() Expr     { return b.lsb }
+func (b *bitSliceExpr) Endian() Ident { return b.endian }

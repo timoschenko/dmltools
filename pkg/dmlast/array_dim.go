@@ -4,12 +4,30 @@
 package dmlast
 
 // ArrayDim represents an array dimension `[ident < bound]` or `[ident < ...]`.
-type ArrayDim struct {
-	Index      *Ident
-	Bound      Expr
-	IsEllipsis bool
-	NodeSpan   Span
+type ArrayDim interface {
+	Node
+	Index() Ident
+	Bound() Expr
+	IsEllipsis() bool
+	arrayDimNode()
 }
 
+type arrayDim struct {
+	index      Ident
+	bound      Expr
+	isEllipsis bool
+	nodeSpan   Span
+}
+
+func (*arrayDim) node()         {}
+func (*arrayDim) arrayDimNode() {}
+
+// Kind returns KindArrayDim.
+func (*arrayDim) Kind() NodeKind { return KindArrayDim }
+
 // Span returns the source span of the array dimension.
-func (a *ArrayDim) Span() Span { return a.NodeSpan }
+func (a *arrayDim) Span() Span { return a.nodeSpan }
+
+func (a *arrayDim) Index() Ident     { return a.index }
+func (a *arrayDim) Bound() Expr      { return a.bound }
+func (a *arrayDim) IsEllipsis() bool { return a.isEllipsis }

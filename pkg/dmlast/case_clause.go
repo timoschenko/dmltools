@@ -4,13 +4,30 @@
 package dmlast
 
 // CaseClause represents a `case expr:` or `default:` clause in a switch.
-type CaseClause struct {
-	Value     Expr // nil for default
-	IsDefault bool
-	Body      []Stmt
-	NodeSpan  Span
+type CaseClause interface {
+	StmtContainer
+	Value() Expr
+	IsDefault() bool
+	caseClauseNode()
 }
 
+type caseClause struct {
+	value     Expr // nil for default
+	isDefault bool
+	stmts     []Stmt
+	nodeSpan  Span
+}
+
+func (*caseClause) node()           {}
+func (*caseClause) stmtNode()       {}
+func (*caseClause) caseClauseNode() {}
+
+// Kind returns KindCaseClause.
+func (*caseClause) Kind() NodeKind { return KindCaseClause }
+
 // Span returns the source span of the case clause.
-func (c *CaseClause) Span() Span { return c.NodeSpan }
-func (*CaseClause) stmtNode()    {}
+func (c *caseClause) Span() Span { return c.nodeSpan }
+
+func (c *caseClause) Value() Expr     { return c.value }
+func (c *caseClause) IsDefault() bool { return c.isDefault }
+func (c *caseClause) Stmts() []Stmt   { return c.stmts }

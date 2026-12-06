@@ -4,11 +4,25 @@
 package dmlast
 
 // ArrayLit represents an array literal `[Elems...]`.
-type ArrayLit struct {
-	Elems    []Expr
-	NodeSpan Span
+type ArrayLit interface {
+	Expr
+	Elems() []Expr
+	arrayLitNode()
 }
 
+type arrayLit struct {
+	elems    []Expr
+	nodeSpan Span
+}
+
+func (*arrayLit) node()         {}
+func (*arrayLit) exprNode()     {}
+func (*arrayLit) arrayLitNode() {}
+
+// Kind returns KindArrayLit.
+func (*arrayLit) Kind() NodeKind { return KindArrayLit }
+
 // Span returns the source span of the array literal.
-func (a *ArrayLit) Span() Span { return a.NodeSpan }
-func (*ArrayLit) exprNode()    {}
+func (a *arrayLit) Span() Span { return a.nodeSpan }
+
+func (a *arrayLit) Elems() []Expr { return a.elems }

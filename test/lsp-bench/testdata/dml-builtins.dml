@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 Sergei Timoshchenko
+// Minimal clean-room placeholder for DML 1.4 built-in templates used in LSP tests.
+dml 1.4;
+
+
+template name {
+    param name auto;
+}
+
+
+template desc {
+    param desc default undefined;
+}
+
+
+template shown_desc is desc {
+    param shown_desc default desc;
+}
+
+
+template documentation {
+    param documentation default undefined;
+}
+
+
+template limitations {
+    param limitations default undefined;
+}
+
+
+template init {
+    shared method init() default {
+    }
+}
+
+
+template post_init {
+    shared method post_init() default {
+    }
+}
+
+
+template objects_finalized {
+    shared method objects_finalized() default {
+    }
+}
+
+
+template destroy {
+    shared method destroy() default {
+    }
+}
+
+
+template object is (name, desc, documentation, limitations) {
+    param objtype;
+    param parent auto;
+    param qname auto;
+    param dev;
+}
+
+
+template device is (object, init, post_init, objects_finalized, destroy) {
+    param objtype = "device";
+}
+
+
+template bank is (object, shown_desc) {
+    param objtype = "bank";
+    param register_size default undefined;
+}
+
+
+template init_val {
+    param init_val default 0;
+}
+
+
+template get_val {
+    shared method get_val() -> (uint64) default {
+        return 0;
+    }
+}
+
+
+template set_val {
+    shared method set_val(uint64 val) default {
+    }
+}
+
+
+template get is get_val {
+    shared method get() -> (uint64) default {
+        return this.get_val();
+    }
+}
+
+
+template set is set_val {
+    shared method set(uint64 val) default {
+        this.set_val(val);
+    }
+}
+
+
+template read_register {
+    shared method read_register(uint64 enabled_bytes, void *aux) -> (uint64) default {
+        return 0;
+    }
+}
+
+
+template write_register {
+    shared method write_register(uint64 val, uint64 enabled_bytes, void *aux) default {
+    }
+}
+
+
+template read_field {
+    shared method read_field(uint64 enabled_bits, void *aux) -> (uint64) default {
+        return 0;
+    }
+}
+
+
+template write_field {
+    shared method write_field(uint64 val, uint64 enabled_bits, void *aux) default {
+    }
+}
+
+
+template read is (read_field, get) {
+    shared method read() -> (uint64) default {
+        return this.get();
+    }
+}
+
+
+template write is (write_field, get, set) {
+    shared method write(uint64 value) default {
+        this.set(value);
+    }
+}
+
+
+template register is (object, get, set, shown_desc, read_register, write_register, init_val) {
+    session uint64 val;
+
+    param objtype = "register";
+    param size;
+    param offset;
+    param bank;
+}
+
+
+template field is (object, init_val, shown_desc, get, set) {
+    param objtype = "field";
+    param val;
+    param reg;
+    param msb;
+    param lsb;
+    param bitsize;
+}
+
+
+template group is object {
+    param objtype = "group";
+}
+
+
+template port is object {
+    param objtype = "port";
+}
+
+
+template connect is object {
+    param objtype = "connect";
+}
+
+
+template interface is object {
+    param objtype = "interface";
+}
+
+
+template implement is object {
+    param objtype = "implement";
+}
+
+
+template attribute is object {
+    param objtype = "attribute";
+}

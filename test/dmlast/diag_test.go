@@ -20,7 +20,7 @@ func TestDiagnosticsAndUnimplementedVersion(t *testing.T) {
 	if !dml12.IsDML12() {
 		t.Fatal("expected IsDML12() == true")
 	}
-	if dml12.HasSyntaxErrors {
+	if dml12.HasSyntaxErrors() {
 		t.Fatal("EUNIMPL warning should not set HasSyntaxErrors")
 	}
 	if dml12.UnsupportedVersion() != "1.2" {
@@ -29,11 +29,12 @@ func TestDiagnosticsAndUnimplementedVersion(t *testing.T) {
 			dml12.UnsupportedVersion(),
 		)
 	}
-	if len(dml12.Diagnostics) != 1 ||
-		!dml12.Diagnostics[0].IsWarning() ||
-		!errors.Is(dml12.Diagnostics[0], dmlast.EUNIMPL) ||
-		dml12.Diagnostics[0].Code() != "EUNIMPL" {
-		t.Fatalf("unexpected DML 1.2 diagnostics: %+v", dml12.Diagnostics)
+	diags12 := dml12.Diagnostics()
+	if len(diags12) != 1 ||
+		!diags12[0].IsWarning() ||
+		!errors.Is(diags12[0], dmlast.EUNIMPL) ||
+		diags12[0].Code() != "EUNIMPL" {
+		t.Fatalf("unexpected DML 1.2 diagnostics: %+v", diags12)
 	}
 
 	bad := dmlast.ParseString(
@@ -41,15 +42,16 @@ func TestDiagnosticsAndUnimplementedVersion(t *testing.T) {
 		"dml 1.4;\n/* 🔥🔥 */ \"😀\";\n",
 		dmlast.ParseFull,
 	)
-	if !bad.HasSyntaxErrors || len(bad.Diagnostics) == 0 {
+	diagsBad := bad.Diagnostics()
+	if !bad.HasSyntaxErrors() || len(diagsBad) == 0 {
 		t.Fatal("expected syntax error diagnostic")
 	}
-	d := bad.Diagnostics[0]
+	d := diagsBad[0]
 	if d.IsWarning() || !errors.Is(d, dmlast.ESYNTAX) {
 		t.Fatalf("expected ESYNTAX diagnostic, got %+v", d)
 	}
-	rng := bad.Source.UTF16Range(d.Span())
-	if rng.StartLine != 1 || rng.StartChar != 11 || rng.EndChar != 15 {
+	rng := bad.Source().UTF16Range(d.Span())
+	if rng.StartLine() != 1 || rng.StartChar() != 11 || rng.EndChar() != 15 {
 		t.Fatalf("unexpected diagnostic UTF16Range: %+v", rng)
 	}
 }
@@ -79,5 +81,16 @@ func TestDiagnosticAccessors(t *testing.T) {
 	}
 	if dmlast.FormatDiagnostic(nil) != "" {
 		t.Fatal("expected FormatDiagnostic(nil) to return empty string")
+	}
+
+	var nilDiag *dmlast.Diagnostic
+	if nilDiag.Error() != "" || nilDiag.String() != "" ||
+		nilDiag.Unwrap() != nil || nilDiag.Code() != "" ||
+		nilDiag.Filename() != "" || nilDiag.Line() != 0 ||
+		nilDiag.Column() != 0 || nilDiag.Length() != 0 ||
+		nilDiag.Symbol() != "" || nilDiag.Message() != "" ||
+		nilDiag.Span() != dmlast.InvalidSpan || nilDiag.IsWarning() ||
+		nilDiag.UnsupportedVersion() != "" {
+		t.Fatal("expected nil *Diagnostic methods to return zero/safe values")
 	}
 }

@@ -10,29 +10,31 @@ import (
 
 // Diagnose parses DML content and returns syntax errors as LSP diagnostics,
 // along with the parsed AST (which is non-nil unless completely unparseable).
-func Diagnose(content string) ([]protocol.Diagnostic, *dmlast.File) {
+func Diagnose(content string) ([]protocol.Diagnostic, dmlast.File) {
 	return diagnoseFile("memory", content)
 }
 
-func diagnoseFile(name, content string) ([]protocol.Diagnostic, *dmlast.File) {
+func diagnoseFile(name, content string) ([]protocol.Diagnostic, dmlast.File) {
 	file := dmlast.ParseString(name, content, dmlast.ParseFull)
-	if file == nil || len(file.Diagnostics) == 0 {
+	if file == nil || len(file.Diagnostics()) == 0 {
 		return []protocol.Diagnostic{}, file
 	}
 
-	diags := make([]protocol.Diagnostic, 0, len(file.Diagnostics))
-	for _, d := range file.Diagnostics {
-		rng := file.Source.UTF16Range(d.Span())
+	diags := make([]protocol.Diagnostic, 0, len(file.Diagnostics()))
+	src := file.Source()
+	for _, d := range file.Diagnostics() {
+		rng := src.UTF16Range(d.Span())
 		if d.Symbol() == "" || d.Symbol() == "<EOF>" {
 			length := uint32(1)
 			if d.Length() > 0 {
 				length = uint32(d.Length()) //nolint:gosec // Length > 0
 			}
-			rng = fallbackDiagRange(file.Source, d, length)
+			rng = fallbackDiagRange(src, d, length)
 		} else if !d.Span().IsValid() ||
-			(rng.StartLine == rng.EndLine && rng.EndChar <= rng.StartChar) {
+			(rng.StartLine() == rng.EndLine() &&
+				rng.EndChar() <= rng.StartChar()) {
 			symLen := max(uint32(1), dmlast.UTF16Len(d.Symbol()))
-			rng = fallbackDiagRange(file.Source, d, symLen)
+			rng = fallbackDiagRange(src, d, symLen)
 		}
 
 		severity := protocol.DiagnosticSeverityError
@@ -45,12 +47,12 @@ func diagnoseFile(name, content string) ([]protocol.Diagnostic, *dmlast.File) {
 		diags = append(diags, protocol.Diagnostic{
 			Range: protocol.Range{
 				Start: protocol.Position{
-					Line:      rng.StartLine,
-					Character: rng.StartChar,
+					Line:      rng.StartLine(),
+					Character: rng.StartChar(),
 				},
 				End: protocol.Position{
-					Line:      rng.EndLine,
-					Character: rng.EndChar,
+					Line:      rng.EndLine(),
+					Character: rng.EndChar(),
 				},
 			},
 			Severity: severity,
@@ -73,10 +75,5 @@ func fallbackDiagRange(
 		src.LineText(d.Line()),
 		max(0, d.Column()-1),
 	)
-	return dmlast.LineColRange{
-		StartLine: line,
-		StartChar: col,
-		EndLine:   line,
-		EndChar:   col + length,
-	}
+	return dmlast.NewLineColRange(line, col, line, col+length)
 }

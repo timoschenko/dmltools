@@ -14,13 +14,12 @@ over **JSON-RPC 2.0** via standard I/O (`stdin`/`stdout`).
 ### Key Capabilities
 
 - **Real-Time Syntax Diagnostics**: Validates `.dml` files as you open, edit, and save them, reporting syntax errors and DML version warnings directly in your editor.
-- **Go to Definition**: Navigates across symbols and files, including:
-  - `import` statements to the target `.dml` files
-  - `template` definitions and inherited template members (including multi-level template inheritance)
-  - Device object hierarchies (`device`, `bank`, `register`, `field`, `group`, `port`, `connect`, `interface`, `attribute`, `event`, `implement`, `subdevice`)
-  - Dotted member chains (such as `regs.r1.f1`) and hierarchy keywords (`this`, `parent`, `dev`)
-  - `method` declarations and definitions, input parameters, and named return parameters
-  - `local`, `session`, and `saved` variables, `param`, `constant`, `hook`, `loggroup`, `typedef`, and `extern` declarations
+- **Code Navigation**: Navigates across symbols, types, implementations, references, and files:
+  - **Go to Definition** (`textDocument/definition`): `import` statements, `template`s (and multi-level inheritance), device object hierarchies, dotted/arrow member chains (including `this`, `parent`, `dev`, `default()`, and composite `struct`/`union`/`layout`/`bitfields` fields), scoped `in each` members, methods, parameters, variables, constants, hooks, loggroups, typedefs, and externs (across direct imports and sibling-imported compilation units)
+  - **Go to Declaration** (`textDocument/declaration`): Navigates from overrides or usages to root-most `shared`/`default` template method/param declarations and forward/`extern` struct declarations, falling back to the definition when no separate declaration exists
+  - **Go to Type Definition** (`textDocument/typeDefinition`): Navigates from variables, parameters, typed `param`s, `extern`s, `after` hook bindings, `each` loops, `sequence(T)`, and `typeof` expressions to their `typedef`/`struct`/`union`/composite/`template` definitions, and from DML objects (`bank`, `register`, `field`, `this`, `parent`, `dev`) to their applied templates
+  - **Go to Implementation** (`textDocument/implementation`): Finds transitive sub-templates, matching objects (`is`, body `is ...;`, `device`), and `in each` blocks for templates; overrides across implementers for template methods/params; and `implement` blocks for `interface`s
+  - **Find All References** (`textDocument/references`): Searches across workspace `.dml` files (respecting `.gitignore`), open buffers, and template member families with `includeDeclaration` support
 - **Semantic Tokens Highlighting**: Computes semantic tokens for full files (`textDocument/semanticTokens/full`) and viewport ranges (`textDocument/semanticTokens/range`) using a hybrid lexer-baseline and local AST/symbol pass that handles DML keywords used as identifiers, templates, objects, types, modifiers, and graceful fallback on syntax errors or `dml 1.2;` files.
 - **Document Symbols (Outline & Breadcrumbs)**: Computes hierarchical document outlines (`textDocument/documentSymbol`) for DML files, organizing `device`, `template`, objects (`bank`, `register`, `field`, etc.), `in each` blocks, `method`s, `param`s, `session`/`saved` variables, `hook`s, `constant`s, `loggroup`s, `typedef`s (with nested composite struct/union/layout/bitfields members), and `extern`s.
 - **Live Editor Synchronization**: Tracks unsaved edits in memory (supporting incremental updates) while automatically falling back to on-disk files when resolving unopened imported files.
@@ -57,5 +56,6 @@ dmlsp [options]
 ## Documentation Guides
 
 - [**Installation & Editor Setup**](setup.md): How to install `dmlsp` and configure it in Neovim, VS Code, and Zed.
-- [**Features & Navigation Guide**](features.md): Detailed examples of diagnostics, Go to Definition, import path resolution, and user-visible limitations.
+- [**Configuration JSON Schema**](config.schema.json): JSON Schema (Draft 2020-12) for `"dmlsp"` `include` (`-I`) and `define` (`-D`) settings.
+- [**Features & Navigation Guide**](features.md): Detailed examples of diagnostics, code navigation (definition, declaration, type definition, implementation, references), import path resolution, and user-visible limitations.
 - [**LSP API Compatibility & Limitations**](compatibility.md): Complete reference of supported LSP 3.17 API commands, their limitations, and unsupported methods.

@@ -4,12 +4,28 @@
 package dmlast
 
 // IndexExpr represents an array indexing expression `X[Index]`.
-type IndexExpr struct {
-	X        Expr
-	Index    Expr
-	NodeSpan Span
+type IndexExpr interface {
+	Expr
+	X() Expr
+	Index() Expr
+	indexExprNode()
 }
 
+type indexExpr struct {
+	x        Expr
+	index    Expr
+	nodeSpan Span
+}
+
+func (*indexExpr) node()          {}
+func (*indexExpr) exprNode()      {}
+func (*indexExpr) indexExprNode() {}
+
+// Kind returns KindIndexExpr.
+func (*indexExpr) Kind() NodeKind { return KindIndexExpr }
+
 // Span returns the source span of the index expression.
-func (i *IndexExpr) Span() Span { return i.NodeSpan }
-func (*IndexExpr) exprNode()    {}
+func (i *indexExpr) Span() Span { return i.nodeSpan }
+
+func (i *indexExpr) X() Expr     { return i.x }
+func (i *indexExpr) Index() Expr { return i.index }

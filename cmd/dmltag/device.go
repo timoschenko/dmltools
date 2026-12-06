@@ -319,8 +319,8 @@ func collectDeviceFiles(
 		}
 
 		file := dmlast.ParseBytes(curr, data, dmlast.ParseImportsOnly)
-		hasDevice := file != nil && file.Device != nil
-		imports := file.CollectImports()
+		hasDevice := file != nil && file.Device() != nil
+		imports := dmlast.CollectImports(file)
 
 		isRoot := curr == resolver.rootDisplayPath
 		if isRoot && !hasDevice {
@@ -348,13 +348,13 @@ func collectDeviceFiles(
 		}
 
 		for _, imp := range imports {
-			resolved, ok := resolver.resolveImportPath(curr, imp.Path)
+			resolved, ok := resolver.resolveImportPath(curr, imp.Path())
 			if !ok {
-				impLine, _ := file.Source.LineCol(imp.NodeSpan.Start)
+				impLine, _ := file.Source().LineCol(imp.Span().Start())
 				if resolver.followAllImport {
 					return nil, fmt.Errorf(
 						"imported file not found: %s (imported by %s:%d)",
-						imp.Path,
+						imp.Path(),
 						curr,
 						impLine,
 					)
@@ -363,7 +363,7 @@ func collectDeviceFiles(
 					_, _ = fmt.Fprintf(
 						stderr,
 						"dmltag: imported file %q not found in %s:%d\n",
-						imp.Path,
+						imp.Path(),
 						curr,
 						impLine,
 					)

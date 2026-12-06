@@ -26,7 +26,7 @@ func TestSourceCoordinatesAndUTF16(t *testing.T) {
 	}
 
 	emojiIdx := strings.Index(code, `"😀"`)
-	sp := dmlast.Span{Start: emojiIdx, End: emojiIdx + len(`"😀"`)}
+	sp := dmlast.NewSpan(emojiIdx, emojiIdx+len(`"😀"`))
 	if got := src.Text(sp); got != `"😀"` {
 		t.Fatalf("Text(sp) = %q", got)
 	}
@@ -37,13 +37,14 @@ func TestSourceCoordinatesAndUTF16(t *testing.T) {
 	}
 
 	rng := src.UTF16Range(sp)
-	if rng.StartLine != 1 || rng.StartChar != 11 ||
-		rng.EndLine != 1 || rng.EndChar != 15 {
+	if rng.StartLine() != 1 || rng.StartChar() != 11 ||
+		rng.EndLine() != 1 || rng.EndChar() != 15 {
 		t.Fatalf("UTF16Range = %+v, want line 1 [11, 15)", rng)
 	}
 
 	pos := src.Position(emojiIdx)
-	if pos.Line != 2 || pos.Column != 10 || pos.UTF16Col != 11 {
+	if pos.Line() != 2 || pos.Column() != 10 || pos.UTF16Col() != 11 ||
+		pos.Filename() != "utf16.dml" || pos.Offset() != emojiIdx {
 		t.Fatalf("Position = %+v", pos)
 	}
 }
@@ -53,7 +54,7 @@ func TestSourceNilSafetyAndRuneColToUTF16(t *testing.T) {
 		t.Fatalf("RuneColToUTF16 = %d, want 3", got)
 	}
 
-	sp := dmlast.Span{Start: 2, End: 5}
+	sp := dmlast.NewSpan(2, 5)
 	var nilSrc *dmlast.Source
 	if nilSrc.Filename() != "" || nilSrc.Content() != "" ||
 		nilSrc.LineCount() != 0 || nilSrc.LineText(1) != "" ||
