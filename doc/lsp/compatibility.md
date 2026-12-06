@@ -27,6 +27,8 @@ their specific limitations, and unsupported LSP commands.
 | `exit` | Client -> Server | Notification | Supported | Terminates server process (`0` after `shutdown`, `1` otherwise). |
 | `workspace/didChangeConfiguration` | Client -> Server | Notification | Supported (with limitations) | Atomically applies pushed `"dmlsp"` settings or pulls section `"dmlsp"` via `workspace/configuration`. |
 | `workspace/configuration` | Server -> Client | Request | Supported | Pulls `"dmlsp"` configuration when client supports `workspace.configuration`. |
+| `client/registerCapability` | Server -> Client | Request | Supported | Dynamically registers `textDocument/formatting` when `dmlsp.format.enable` is `true` and the client supports dynamic registration. |
+| `client/unregisterCapability` | Server -> Client | Request | Supported | Dynamically unregisters `textDocument/formatting` when `dmlsp.format.enable` becomes `false`. |
 | `window/showMessage` | Server -> Client | Notification | Supported | Reports invalid `"dmlsp"` configuration payloads (`MessageType.Error`). |
 | `textDocument/didOpen` | Client -> Server | Notification | Supported | Registers in-memory buffer and runs immediate diagnostics. |
 | `textDocument/didChange` | Client -> Server | Notification | Supported (with limitations) | Applies incremental or full edits and schedules debounced diagnostics. |
@@ -41,6 +43,7 @@ their specific limitations, and unsupported LSP commands.
 | `textDocument/documentSymbol` | Client -> Server | Request | Supported (with limitations) | Computes hierarchical document symbol tree for outline and breadcrumbs. |
 | `textDocument/semanticTokens/full` | Client -> Server | Request | Supported (with limitations) | Computes semantic highlighting tokens for an entire document. |
 | `textDocument/semanticTokens/range` | Client -> Server | Request | Supported (with limitations) | Computes semantic highlighting tokens overlapping a requested range. |
+| `textDocument/formatting` | Client -> Server | Request | Supported (with limitations) | Formats an entire DML 1.4 document when `dmlsp.format.enable` is `true`. |
 
 ---
 
@@ -58,17 +61,18 @@ their specific limitations, and unsupported LSP commands.
     - `implementationProvider`: `true`
     - `referencesProvider`: `true`
     - `documentSymbolProvider`: `true`
+    - `documentFormattingProvider`: `true` *(when the client does not advertise `textDocument.formatting.dynamicRegistration`; omitted when dynamic registration is supported)*
     - `semanticTokensProvider`: `{ legend: { tokenTypes: [...], tokenModifiers: [...] }, full: true, range: true }`
   - **Limitations**:
     - **Single Workspace Root**: Only `workspaceFolders[0].uri` (or `rootUri` if `workspaceFolders` is empty) is used as the workspace root for `import` path lookup. Additional folders in multi-root workspaces are ignored.
     - **Single Initialization**: Calling `initialize` more than once returns an `already initialized` error.
 
 - **`initialized`** *(Notification, Client -> Server)*
-  - **Behavior**: Logs completion of the initialization handshake, reports any deferred `initializationOptions` validation error via `window/showMessage`, and pulls section `"dmlsp"` via `workspace/configuration` if the client advertised `capabilities.workspace.configuration` and no initial config was set.
-  - **Limitations**: Does not perform dynamic capability registration (`client/registerCapability`).
+  - **Behavior**: Logs completion of the initialization handshake, reports any deferred `initializationOptions` validation error via `window/showMessage`, pulls section `"dmlsp"` via `workspace/configuration` if the client advertised `capabilities.workspace.configuration` and no initial config was set, and dynamically registers `textDocument/formatting` via `client/registerCapability` when `dmlsp.format.enable` is `true` and dynamic registration is supported.
+  - **Limitations**: Dynamic capability registration is used only for `textDocument/formatting`.
 
 - **`workspace/didChangeConfiguration`** *(Notification, Client -> Server)*
-  - **Behavior**: When `settings` contains a `"dmlsp"` object, validates and applies it atomically; on validation errors (such as unknown keys or malformed globs), keeps the previous valid configuration and notifies the client via `window/showMessage`. When `settings` is `null` or `{}` and the client supports `workspace/configuration`, pulls section `"dmlsp"` instead.
+  - **Behavior**: When `settings` contains a `"dmlsp"` object, validates and applies it atomically (including synchronizing dynamic `textDocument/formatting` registration when `dmlsp.format.enable` changes); on validation errors (such as unknown keys or malformed globs/options), keeps the previous valid configuration and notifies the client via `window/showMessage`. When `settings` is `null` or `{}` and the client supports `workspace/configuration`, pulls section `"dmlsp"` instead.
   - **Limitations**: Does not re-publish diagnostics for already-open files on config change (configured `define` values are not yet evaluated in `#if` diagnostics).
 
 - **`shutdown`** *(Request, Client -> Server)*
@@ -162,6 +166,14 @@ their specific limitations, and unsupported LSP commands.
     - **DML 1.2 Fallback**: Documents with a `dml 1.2;` header use lexer-baseline tokens only.
     - **Files with Syntax Errors**: Unparsed regions fall back cleanly to lexer-baseline tokens (`keyword`, `modifier`, `comment`, `string`, `number`, `operator`, built-in types).
 
+- **`textDocument/formatting`** *(Request, Client -> Server)*
+  - **Behavior**: Formats the entire document using `pkg/printer` (the same engine as `dmlfmt`) when `dmlsp.format.enable` is `true`, honoring `dmlsp.format.lineLength` (default `99`), `dmlsp.format.fast` (default `false`, running post-format re-parse + idempotency safety validation), and `FormattingOptions.tabSize` (> 0, defaulting to `4`). Emits a single whole-document `TextEdit` from `(0, 0)` to EOF when changes occur, or `null` when unchanged.
+  - **Limitations**:
+    - **Opt-In by Default**: `dmlsp.format.enable` defaults to `false`; while disabled, requests return `null` (and capability is unregistered when dynamic registration is supported).
+    - **Whole-Document Only**: Range formatting (`textDocument/rangeFormatting`) and on-type formatting (`textDocument/onTypeFormatting`) are not supported yet.
+    - **`insertSpaces: false` Unsupported**: `dmlfmt` / `pkg/printer` always indents with spaces; `options.insertSpaces: false` is ignored.
+    - **Syntax Errors & DML 1.2**: Documents with syntax errors, `dml 1.2;` headers (`EUNIMPL`), or empty contents return `null` silently without edits. Internal formatter panics or `FFORMAT` safety-check failures return a JSON-RPC error.
+
 ---
 
 ## 3. Unsupported LSP API Commands
@@ -172,7 +184,6 @@ Any LSP 3.17 request or notification not listed in Section 2 is **unsupported** 
 
 | Method | Direction | Notes |
 | :--- | :--- | :--- |
-| `textDocument/formatting` | Client -> Server | Unsupported in `dmlsp`. Use the standalone `dmlfmt` CLI tool for DML code formatting (see the [DML Code Formatting Guide](../format/README.md)). |
 | `textDocument/rangeFormatting` | Client -> Server | Unsupported in `dmlsp`. |
 | `textDocument/onTypeFormatting` | Client -> Server | Unsupported in `dmlsp`. |
 

@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
+	github.com/pmezard/go-difflib v1.0.0
 	go.lsp.dev/jsonrpc2 v1.0.1
 	go.lsp.dev/protocol v1.0.1
 	go.lsp.dev/uri v1.0.1

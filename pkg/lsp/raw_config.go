@@ -7,4 +7,5 @@ package lsp
 type RawConfig struct {
 	Include map[string][]string               `json:"include"`
 	Define  map[string]map[string]DefineValue `json:"define"`
+	Format  *RawFormatConfig                  `json:"format"`
 }

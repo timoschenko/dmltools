@@ -282,7 +282,41 @@ Token modifiers emitted in bitmask form: `declaration`, `definition`, `readonly`
 
 ---
 
-## 6. Known Limitations
+## 6. Document Formatting
+
+`dmlsp` supports whole-document formatting via `textDocument/formatting` powered by the same `pkg/printer` formatting and safety-validation engine as `dmlfmt`.
+
+### Enabling & Configuring Formatting
+
+Document formatting is **opt-in** (`dmlsp.format.enable` defaults to `false`). Configure it under the `"dmlsp"` settings section:
+
+```json
+{
+  "dmlsp": {
+    "format": {
+      "enable": true,
+      "lineLength": 99,
+      "fast": false
+    }
+  }
+}
+```
+
+- **`enable`** (`boolean`, default `false`): Enables `textDocument/formatting`. When the editor supports `textDocument.formatting.dynamicRegistration`, `dmlsp` dynamically registers and unregisters `textDocument/formatting` as this setting changes; otherwise it advertises `documentFormattingProvider: true` statically and returns no edits while disabled.
+- **`lineLength`** (`integer >= 1`, default `99`): Maximum line length before wrapping.
+- **`fast`** (`boolean`, default `false`): Disables post-format re-parse and idempotency validation (`FFORMAT` safety check).
+
+### `FormattingOptions` & Behavior
+
+- **`tabSize`**: Honored when `> 0` (defaults to `4` spaces).
+- **Trailing whitespace & final newline**: `dmlfmt` output always strips trailing whitespace and ends with a single newline, matching `trimTrailingWhitespace`, `insertFinalNewline`, and `trimFinalNewlines`.
+- **`insertSpaces: false`**: Tab-based indentation is not yet supported by `dmlfmt` / `pkg/printer`; `dmlsp` always emits spaces.
+- **Incremental / Partial Edits**: Returns minimal, non-overlapping, whole-line `TextEdit` hunks covering only changed regions when changes are needed, or `null` when already formatted.
+- **Syntax Errors & DML 1.2**: Files with syntax errors, `dml 1.2;` headers, or empty contents return `null` silently (diagnostics already report those issues). Internal formatter panics or `FFORMAT` safety-check failures return an LSP error.
+
+---
+
+## 7. Known Limitations
 
 - **Compile-Time Defines (`-D`) & `#if` Evaluation**: `dmlsp.define` entries are parsed, validated, and resolved via `pkg/lsp`, but `dmlsp` does not yet evaluate `#if` / `#else` preprocessor conditions using those defines; both branches continue to be indexed syntactically.
 - **External Include Discovery Boundary**: Workspace-wide features (`textDocument/implementation`, `textDocument/references`) scan `.dml` files under `workspaceRoot` plus transitive imports discovered through configured `dmlsp.include` paths, rather than scanning every file inside external `-I` directories eagerly.

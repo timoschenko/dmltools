@@ -78,6 +78,50 @@ func TestConfig_StrictValidationErrors(t *testing.T) {
 			name: "malformed json",
 			raw:  `{"dmlsp":{"include":`,
 		},
+		{
+			name: "non-object format",
+			raw:  `{"dmlsp":{"format":true}}`,
+		},
+		{
+			name: "unknown key in format",
+			raw:  `{"dmlsp":{"format":{"unknown":true}}}`,
+		},
+		{
+			name: "null format enable",
+			raw:  `{"dmlsp":{"format":{"enable":null}}}`,
+		},
+		{
+			name: "string format enable",
+			raw:  `{"dmlsp":{"format":{"enable":"true"}}}`,
+		},
+		{
+			name: "null format fast",
+			raw:  `{"dmlsp":{"format":{"fast":null}}}`,
+		},
+		{
+			name: "int format fast",
+			raw:  `{"dmlsp":{"format":{"fast":1}}}`,
+		},
+		{
+			name: "zero format lineLength",
+			raw:  `{"dmlsp":{"format":{"lineLength":0}}}`,
+		},
+		{
+			name: "negative format lineLength",
+			raw:  `{"dmlsp":{"format":{"lineLength":-5}}}`,
+		},
+		{
+			name: "float format lineLength",
+			raw:  `{"dmlsp":{"format":{"lineLength":80.5}}}`,
+		},
+		{
+			name: "string format lineLength",
+			raw:  `{"dmlsp":{"format":{"lineLength":"80"}}}`,
+		},
+		{
+			name: "null format lineLength",
+			raw:  `{"dmlsp":{"format":{"lineLength":null}}}`,
+		},
 	}
 
 	for _, tc := range invalidSettings {

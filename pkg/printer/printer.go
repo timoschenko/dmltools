@@ -30,10 +30,38 @@ func PrinterWriteToDebug(
 	lineCap int,
 	tracer layout.TokenTracer,
 ) error {
+	return PrinterWriteToSettingsDebug(
+		tree,
+		file,
+		wr,
+		DefaultSettings(lineCap),
+		tracer,
+	)
+}
+
+// PrinterWriteToSettings formats tree using the provided Settings.
+func PrinterWriteToSettings(
+	tree any,
+	file *dmlex.File,
+	wr io.Writer,
+	settings Settings,
+) error {
+	return PrinterWriteToSettingsDebug(tree, file, wr, settings, nil)
+}
+
+// PrinterWriteToSettingsDebug formats tree using the provided Settings and
+// optional token tracer.
+func PrinterWriteToSettingsDebug(
+	tree any,
+	file *dmlex.File,
+	wr io.Writer,
+	settings Settings,
+	tracer layout.TokenTracer,
+) error {
 	if file.Parser.HasError() {
 		return fmt.Errorf("file has syntax errors")
 	}
-	p := NewPrinterDebug(lineCap, file, wr, tracer)
+	p := NewPrinterWithSettings(settings, file, wr, tracer)
 	if err := p.Print(tree); err != nil {
 		return err
 	}
@@ -79,13 +107,30 @@ func NewPrinterDebug(
 	wr io.Writer,
 	tracer layout.TokenTracer,
 ) *Printer {
+	return NewPrinterWithSettings(
+		DefaultSettings(maxLineCap),
+		file,
+		wr,
+		tracer,
+	)
+}
+
+// NewPrinterWithSettings constructs a Printer configured with settings.
+func NewPrinterWithSettings(
+	settings Settings,
+	file *dmlex.File,
+	wr io.Writer,
+	tracer layout.TokenTracer,
+) *Printer {
+	if settings == nil {
+		settings = DefaultSettings(DefaultLineCap)
+	}
 	ts := file.Parser.GetTokenStream()
 	cts, ok := ts.(*antlr.CommonTokenStream)
 	if !ok {
 		panic("unreachable: " + fmt.Sprintf("%T", ts))
 	}
 
-	settings := DefaultSettings(maxLineCap)
 	le := layout.NewEngine(settings, wr, nil)
 	le.SetTracer(tracer)
 

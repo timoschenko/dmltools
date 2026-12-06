@@ -17,16 +17,39 @@ import (
 type Config struct {
 	includeRules []includeRule
 	defineRules  []defineRule
+	format       FormatConfig
 }
 
 // EmptyConfig returns an empty valid Config.
 func EmptyConfig() *Config {
-	return &Config{}
+	return &Config{
+		format: DefaultFormatConfig(),
+	}
 }
 
 // NewConfig validates and compiles raw into an immutable Config.
 func NewConfig(raw RawConfig) (*Config, error) {
-	cfg := &Config{}
+	cfg := &Config{
+		format: DefaultFormatConfig(),
+	}
+
+	if raw.Format != nil {
+		if raw.Format.Enable != nil {
+			cfg.format.Enable = *raw.Format.Enable
+		}
+		if raw.Format.Fast != nil {
+			cfg.format.Fast = *raw.Format.Fast
+		}
+		if raw.Format.LineLength != nil {
+			if *raw.Format.LineLength <= 0 {
+				return nil, fmt.Errorf(
+					"format.lineLength: must be a positive integer, got %d",
+					*raw.Format.LineLength,
+				)
+			}
+			cfg.format.LineLength = *raw.Format.LineLength
+		}
+	}
 
 	if len(raw.Include) > 0 {
 		cfg.includeRules = make([]includeRule, 0, len(raw.Include))
@@ -207,4 +230,13 @@ func (c *Config) DefinesForFile(
 		return nil
 	}
 	return out
+}
+
+// Format returns the configured formatting settings, or DefaultFormatConfig()
+// when c is nil.
+func (c *Config) Format() FormatConfig {
+	if c == nil {
+		return DefaultFormatConfig()
+	}
+	return c.format
 }

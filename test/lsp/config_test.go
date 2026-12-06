@@ -9,7 +9,68 @@ import (
 	"testing"
 
 	"github.com/timoschenko/dmltools/pkg/lsp"
+	"github.com/timoschenko/dmltools/pkg/printer"
 )
+
+func TestConfig_FormatDefaultsAndOverrides(t *testing.T) {
+	var nilCfg *lsp.Config
+	if got := nilCfg.Format(); got != (lsp.FormatConfig{
+		Enable:     false,
+		LineLength: printer.DefaultLineCap,
+		Fast:       false,
+	}) {
+		t.Fatalf("nil Config.Format() = %+v", got)
+	}
+
+	empty := lsp.EmptyConfig()
+	if got := empty.Format(); got != lsp.DefaultFormatConfig() {
+		t.Fatalf(
+			"EmptyConfig().Format() = %+v, want %+v",
+			got,
+			lsp.DefaultFormatConfig(),
+		)
+	}
+
+	// Omitted "format", "format": null, and "format": {} all yield defaults.
+	for _, raw := range []string{
+		`{"dmlsp":{}}`,
+		`{"dmlsp":{"format":null}}`,
+		`{"dmlsp":{"format":{}}}`,
+	} {
+		cfg, present, err := lsp.ParseSettings([]byte(raw))
+		if err != nil || !present || cfg == nil {
+			t.Fatalf("ParseSettings(%s) = (%v, %v, %v)", raw, cfg, present, err)
+		}
+		if got := cfg.Format(); got != lsp.DefaultFormatConfig() {
+			t.Fatalf(
+				"ParseSettings(%s).Format() = %+v, want defaults",
+				raw,
+				got,
+			)
+		}
+	}
+
+	// Explicit overrides apply cleanly.
+	cfg, present, err := lsp.ParseSettings([]byte(
+		`{"dmlsp":{"format":{"enable":true,"lineLength":80,"fast":true}}}`,
+	))
+	if err != nil || !present || cfg == nil {
+		t.Fatalf(
+			"ParseSettings(format) failed: (%v, %v, %v)",
+			cfg,
+			present,
+			err,
+		)
+	}
+	want := lsp.FormatConfig{
+		Enable:     true,
+		LineLength: 80,
+		Fast:       true,
+	}
+	if got := cfg.Format(); got != want {
+		t.Fatalf("Format() = %+v, want %+v", got, want)
+	}
+}
 
 func TestConfig_WildcardMatchingAndMerging(t *testing.T) {
 	ws := t.TempDir()

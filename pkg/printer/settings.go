@@ -8,6 +8,9 @@ import (
 	"github.com/timoschenko/dmltools/pkg/printer/format"
 )
 
+// DefaultLineCap is the default maximum recommended line length.
+const DefaultLineCap = 99
+
 // Deprecated: use Settings.TabWidth instead
 const TabSize = 4
 
@@ -66,14 +69,26 @@ func (s *settings) CdeclDefaults() format.TokenMap {
 	return s.cdeclDefaults
 }
 
-func DefaultSettings(lineCap int) Settings {
+// NewSettings creates a Settings instance with the specified lineCap and
+// tabWidth. Non-positive values fall back to DefaultLineCap and TabSize.
+func NewSettings(lineCap, tabWidth int) Settings {
+	if lineCap <= 0 {
+		lineCap = DefaultLineCap
+	}
+	if tabWidth <= 0 {
+		tabWidth = TabSize
+	}
 	return &settings{
 		lineCap:             lineCap,
-		tabWidth:            TabSize, // Default tab width
+		tabWidth:            tabWidth,
 		tokenFormatDefaults: dmldefaults.Tokens(),
 		expressionDefaults:  dmldefaults.Expression(),
 		cdeclDefaults:       dmldefaults.Cdecl(),
 	}
+}
+
+func DefaultSettings(lineCap int) Settings {
+	return NewSettings(lineCap, TabSize)
 }
 
 func NewSettingsDebug(
