@@ -186,12 +186,15 @@ func extractDocSimpleNamed(
 	detail string,
 	kind protocol.SymbolKind,
 ) []protocol.DocumentSymbol {
-	if node == nil || node.Name() == nil || node.Name().IsPlaceholder() ||
-		node.Name().Name() == "" {
+	if node == nil {
+		return nil
+	}
+	name, ok := validIdentName(node.Name())
+	if !ok {
 		return nil
 	}
 	sym := protocol.DocumentSymbol{
-		Name:           node.Name().Name(),
+		Name:           name,
 		Detail:         new(detail),
 		Kind:           kind,
 		Range:          toProtoRange(src, node.Span()),
@@ -210,12 +213,15 @@ func extractDocNamedContainer(
 	detail string,
 	kind protocol.SymbolKind,
 ) []protocol.DocumentSymbol {
-	if node == nil || node.Name() == nil ||
-		node.Name().IsPlaceholder() || node.Name().Name() == "" {
+	if node == nil {
+		return nil
+	}
+	name, ok := validIdentName(node.Name())
+	if !ok {
 		return nil
 	}
 	sym := protocol.DocumentSymbol{
-		Name:           node.Name().Name(),
+		Name:           name,
 		Detail:         new(detail),
 		Kind:           kind,
 		Range:          toProtoRange(src, node.Span()),
@@ -254,12 +260,7 @@ func formatDocInEachName(
 		return "in each", toProtoRange(src, node.Span())
 	}
 	nameRange := toProtoRange(src, node.TemplatesSpan())
-	names := make([]string, 0, len(node.Templates()))
-	for _, oid := range node.Templates() {
-		if oid != nil && oid.Name() != "" {
-			names = append(names, oid.Name())
-		}
-	}
+	names := identNames(node.Templates())
 	if node.HasParen() || len(names) > 1 {
 		return "in each (" + strings.Join(names, ", ") + ")", nameRange
 	}
@@ -273,8 +274,11 @@ func extractDocParam(
 	src *dmlast.Source,
 	node dmlast.ParamDecl,
 ) []protocol.DocumentSymbol {
-	if node == nil || node.Name() == nil || node.Name().IsPlaceholder() ||
-		node.Name().Name() == "" {
+	if node == nil {
+		return nil
+	}
+	name, ok := validIdentName(node.Name())
+	if !ok {
 		return nil
 	}
 	var children []protocol.DocumentSymbol
@@ -282,7 +286,7 @@ func extractDocParam(
 		children = extractDocCompositeMembers(src, node.Type())
 	}
 	sym := protocol.DocumentSymbol{
-		Name:           node.Name().Name(),
+		Name:           name,
 		Detail:         new("param"),
 		Kind:           protocol.SymbolKindProperty,
 		Range:          toProtoRange(src, node.Span()),
@@ -307,8 +311,11 @@ func extractDocVarDecl(
 	stmtRange := toProtoRange(src, node.Span())
 	var symbols []protocol.DocumentSymbol
 	for _, fv := range node.Vars() {
-		if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() ||
-			fv.Name().Name() == "" {
+		if fv == nil {
+			continue
+		}
+		name, ok := validIdentName(fv.Name())
+		if !ok {
 			continue
 		}
 		kind := protocol.SymbolKindVariable
@@ -320,7 +327,7 @@ func extractDocVarDecl(
 			children = extractDocCompositeMembers(src, fv.Type())
 		}
 		sym := protocol.DocumentSymbol{
-			Name:           fv.Name().Name(),
+			Name:           name,
 			Detail:         new(detail),
 			Kind:           kind,
 			Range:          stmtRange,
@@ -341,8 +348,11 @@ func extractDocTypedef(
 		return nil
 	}
 	fv := node.Var()
-	if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() ||
-		fv.Name().Name() == "" {
+	if fv == nil {
+		return nil
+	}
+	name, ok := validIdentName(fv.Name())
+	if !ok {
 		return nil
 	}
 	kind := protocol.SymbolKindTypeParameter
@@ -352,7 +362,7 @@ func extractDocTypedef(
 		children = extractDocCompositeMembers(src, fv.Type())
 	}
 	sym := protocol.DocumentSymbol{
-		Name:           fv.Name().Name(),
+		Name:           name,
 		Detail:         new("typedef"),
 		Kind:           kind,
 		Range:          toProtoRange(src, node.Span()),
@@ -371,8 +381,11 @@ func extractDocExtern(
 		return nil
 	}
 	fv := node.Var()
-	if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() ||
-		fv.Name().Name() == "" {
+	if fv == nil {
+		return nil
+	}
+	name, ok := validIdentName(fv.Name())
+	if !ok {
 		return nil
 	}
 	detail := "extern"
@@ -392,7 +405,7 @@ func extractDocExtern(
 		children = extractDocCompositeMembers(src, fv.Type())
 	}
 	sym := protocol.DocumentSymbol{
-		Name:           fv.Name().Name(),
+		Name:           name,
 		Detail:         new(detail),
 		Kind:           kind,
 		Range:          toProtoRange(src, node.Span()),
@@ -429,8 +442,11 @@ func extractDocCompositeMembers(
 	}
 	symbols := make([]protocol.DocumentSymbol, 0, len(fields))
 	for _, fv := range fields {
-		if fv == nil || fv.Name() == nil || fv.Name().IsPlaceholder() ||
-			fv.Name().Name() == "" {
+		if fv == nil {
+			continue
+		}
+		name, ok := validIdentName(fv.Name())
+		if !ok {
 			continue
 		}
 		detail := dmlast.FormatFieldType(fv.Type())
@@ -441,7 +457,7 @@ func extractDocCompositeMembers(
 			children = extractDocCompositeMembers(src, fv.Type())
 		}
 		sym := protocol.DocumentSymbol{
-			Name:           fv.Name().Name(),
+			Name:           name,
 			Detail:         new(detail),
 			Kind:           kind,
 			Range:          toProtoRange(src, fv.Span()),

@@ -4,8 +4,10 @@
 package lsp
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -34,19 +36,23 @@ var (
 type Server struct {
 	protocol.UnimplementedServer
 
-	mu            sync.Mutex
-	state         ServerState
-	logger        *slog.Logger
-	onExit        func()
-	exitCh        chan struct{}
-	exitOnce      sync.Once
-	fsCache       *FsCache
-	client        protocol.Client
-	debounceDur   time.Duration
-	diagMu        sync.Mutex
-	diagTimers    map[string]*time.Timer
-	workspaceRoot string
-	version       string
+	mu                   sync.Mutex
+	state                ServerState
+	logger               *slog.Logger
+	onExit               func()
+	exitCh               chan struct{}
+	exitOnce             sync.Once
+	fsCache              *FsCache
+	client               protocol.Client
+	debounceDur          time.Duration
+	diagMu               sync.Mutex
+	diagTimers           map[string]*time.Timer
+	workspaceRoot        string
+	version              string
+	config               *Config
+	clientSupportsConfig bool
+	hasInitialConfig     bool
+	initConfigErr        error
 }
 
 // Option configures a Server instance.
@@ -107,6 +113,16 @@ func WithVersion(version string) Option {
 	}
 }
 
+// WithConfig sets the initial LSP configuration for the server.
+func WithConfig(cfg *Config) Option {
+	return func(s *Server) {
+		if cfg != nil {
+			s.config = cfg
+			s.hasInitialConfig = true
+		}
+	}
+}
+
 // NewServer creates a new DML LSP server instance.
 func NewServer(opts ...Option) *Server {
 	s := &Server{
@@ -150,6 +166,22 @@ func (s *Server) WorkspaceRoot() string {
 	return s.workspaceRoot
 }
 
+// Config returns the active server configuration snapshot.
+func (s *Server) Config() *Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.config
+}
+
+// SetConfig replaces the active server configuration. Passing nil resets to an
+// empty configuration.
+func (s *Server) SetConfig(cfg *Config) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.config = cfg
+	s.hasInitialConfig = cfg != nil
+}
+
 // ExitCode returns 0 if the server cleanly received a shutdown request before exit,
 // or 1 if exit was invoked without a prior shutdown.
 func (s *Server) ExitCode() int {
@@ -189,6 +221,28 @@ func (s *Server) Initialize(
 		s.workspaceRoot = rootURI
 	}
 
+	if params.Capabilities.Workspace != nil &&
+		params.Capabilities.Workspace.Configuration != nil &&
+		*params.Capabilities.Workspace.Configuration {
+		s.clientSupportsConfig = true
+	}
+
+	if len(params.InitializationOptions) > 0 {
+		cfg, present, err := ParseSettings(
+			[]byte(params.InitializationOptions),
+		)
+		if err != nil {
+			s.logger.Error(
+				"invalid initializationOptions configuration",
+				slog.Any("error", err),
+			)
+			s.initConfigErr = err
+		} else if present {
+			s.config = cfg
+			s.hasInitialConfig = true
+		}
+	}
+
 	s.logger.Info("LSP server initializing",
 		slog.String("client", clientName),
 		slog.String("rootURI", rootURI),
@@ -208,7 +262,11 @@ func (s *Server) Initialize(
 		Capabilities: protocol.ServerCapabilities{
 			PositionEncoding:       protocol.PositionEncodingKindUTF16,
 			TextDocumentSync:       syncOptions,
+			DeclarationProvider:    protocol.Boolean(true),
 			DefinitionProvider:     protocol.Boolean(true),
+			TypeDefinitionProvider: protocol.Boolean(true),
+			ImplementationProvider: protocol.Boolean(true),
+			ReferencesProvider:     protocol.Boolean(true),
 			DocumentSymbolProvider: protocol.Boolean(true),
 			SemanticTokensProvider: &protocol.SemanticTokensOptions{
 				Legend: SemanticTokensLegend(),
@@ -229,18 +287,146 @@ func (s *Server) Initialized(
 	params *protocol.InitializedParams,
 ) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	if s.state != StateInitialized {
 		s.logger.Warn(
 			"received initialized notification while not in initialized state",
 			slog.Int("state", int(s.state)),
 		)
+		s.mu.Unlock()
 		return nil
 	}
 
+	initErr := s.initConfigErr
+	s.initConfigErr = nil
+	shouldPull := initErr == nil && s.clientSupportsConfig &&
+		!s.hasInitialConfig
 	s.logger.Info("LSP server successfully initialized")
+	s.mu.Unlock()
+
+	if initErr != nil {
+		s.reportConfigError(ctx, initErr)
+	}
+	if shouldPull {
+		s.pullConfiguration(ctx)
+	}
 	return nil
+}
+
+// DidChangeConfiguration handles the "workspace/didChangeConfiguration"
+// notification from the client.
+func (s *Server) DidChangeConfiguration(
+	ctx context.Context,
+	params *protocol.DidChangeConfigurationParams,
+) error {
+	s.mu.Lock()
+	canPull := s.clientSupportsConfig
+	s.mu.Unlock()
+
+	var raw []byte
+	if params != nil {
+		raw = bytes.TrimSpace([]byte(params.Settings))
+	}
+
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		if canPull {
+			s.pullConfiguration(ctx)
+		}
+		return nil
+	}
+
+	cfg, present, isEmptyObj, err := parseSettings(raw)
+	if err != nil {
+		s.logger.Error(
+			"invalid workspace/didChangeConfiguration settings",
+			slog.Any("error", err),
+		)
+		s.reportConfigError(ctx, err)
+		return nil
+	}
+	if canPull && isEmptyObj {
+		s.pullConfiguration(ctx)
+		return nil
+	}
+	if !present {
+		return nil
+	}
+
+	s.mu.Lock()
+	s.config = cfg
+	s.hasInitialConfig = true
+	s.mu.Unlock()
+
+	s.logger.Info("updated dmlsp configuration")
+	return nil
+}
+
+func (s *Server) getClient(ctx context.Context) protocol.Client {
+	s.mu.Lock()
+	client := s.client
+	if client == nil {
+		if c, ok := protocol.ClientFromContext(ctx); ok {
+			s.client = c
+			client = c
+		}
+	}
+	s.mu.Unlock()
+	return client
+}
+
+func (s *Server) pullConfiguration(ctx context.Context) {
+	client := s.getClient(ctx)
+	if client == nil {
+		return
+	}
+
+	section := "dmlsp"
+	items, err := client.Configuration(ctx, &protocol.ConfigurationParams{
+		Items: []protocol.ConfigurationItem{{Section: &section}},
+	})
+	if err != nil {
+		s.logger.Warn(
+			"failed to pull workspace configuration",
+			slog.Any("error", err),
+		)
+		return
+	}
+	if len(items) == 0 {
+		return
+	}
+
+	cfg, err := ParseSection([]byte(items[0]))
+	if err != nil {
+		s.logger.Error(
+			"invalid pulled workspace configuration",
+			slog.Any("error", err),
+		)
+		s.reportConfigError(ctx, err)
+		return
+	}
+
+	s.mu.Lock()
+	s.config = cfg
+	s.hasInitialConfig = true
+	s.mu.Unlock()
+
+	s.logger.Info("applied pulled dmlsp configuration")
+}
+
+func (s *Server) reportConfigError(ctx context.Context, err error) {
+	client := s.getClient(ctx)
+	if client == nil || err == nil {
+		return
+	}
+	msgErr := client.ShowMessage(ctx, &protocol.ShowMessageParams{
+		Type:    protocol.MessageTypeError,
+		Message: fmt.Sprintf("dmlsp: invalid configuration: %v", err),
+	})
+	if msgErr != nil {
+		s.logger.Warn(
+			"failed to send configuration error message",
+			slog.Any("error", msgErr),
+		)
+	}
 }
 
 // Shutdown handles the "shutdown" request from the client.
@@ -305,15 +491,7 @@ func (s *Server) publishDiagnostics(
 		return
 	}
 
-	s.mu.Lock()
-	client := s.client
-	if client == nil {
-		if c, ok := protocol.ClientFromContext(ctx); ok {
-			s.client = c
-			client = c
-		}
-	}
-	s.mu.Unlock()
+	client := s.getClient(ctx)
 
 	if client == nil {
 		s.logger.Warn(
@@ -343,15 +521,7 @@ func (s *Server) publishDiagnostics(
 }
 
 func (s *Server) clearDiagnostics(ctx context.Context, uriStr string) {
-	s.mu.Lock()
-	client := s.client
-	if client == nil {
-		if c, ok := protocol.ClientFromContext(ctx); ok {
-			s.client = c
-			client = c
-		}
-	}
-	s.mu.Unlock()
+	client := s.getClient(ctx)
 
 	if client == nil {
 		return
@@ -434,42 +604,157 @@ func (s *Server) scheduleDiagnostics(
 	s.diagTimers[key] = timer
 }
 
-// Definition handles the "textDocument/definition" request from the client.
-func (s *Server) Definition(
+type locationResolver func(
 	ctx context.Context,
-	params *protocol.DefinitionParams,
-) (protocol.DefinitionResult, error) {
-	uriStr := string(params.TextDocument.URI)
-	s.logger.Debug("textDocument/definition",
+	fsCache *FsCache,
+	uriStr string,
+	workspaceRoot string,
+	cfg *Config,
+	pos protocol.Position,
+) (protocol.LocationSlice, error)
+
+func (s *Server) resolveLocations(
+	ctx context.Context,
+	method string,
+	uriStr string,
+	pos protocol.Position,
+	fn locationResolver,
+) (protocol.LocationSlice, error) {
+	s.logger.Debug(method,
 		slog.String("uri", uriStr),
-		slog.Int("line", int(params.Position.Line)),
-		slog.Int("character", int(params.Position.Character)),
+		slog.Int("line", int(pos.Line)),
+		slog.Int("character", int(pos.Character)),
 	)
 
 	s.mu.Lock()
 	wsRoot := s.workspaceRoot
+	cfg := s.config
 	s.mu.Unlock()
 
-	loc, err := ResolveDefinition(
-		ctx,
-		s.fsCache,
-		uriStr,
-		wsRoot,
-		params.Position,
-	)
+	locs, err := fn(ctx, s.fsCache, uriStr, wsRoot, cfg, pos)
 	if err != nil {
-		s.logger.Error("failed to resolve definition",
+		s.logger.Error("navigation request failed",
+			slog.String("method", method),
 			slog.String("uri", uriStr),
 			slog.Any("error", err),
 		)
 		return nil, err
 	}
 
-	if loc == nil {
+	if len(locs) == 0 {
 		return nil, nil
 	}
 
-	return loc, nil
+	return locs, nil
+}
+
+// Declaration handles the "textDocument/declaration" request from the client.
+func (s *Server) Declaration(
+	ctx context.Context,
+	params *protocol.DeclarationParams,
+) (protocol.DeclarationResult, error) {
+	locs, err := s.resolveLocations(
+		ctx,
+		"textDocument/declaration",
+		string(params.TextDocument.URI),
+		params.Position,
+		resolveDeclaration,
+	)
+	if err != nil || len(locs) == 0 {
+		return nil, err
+	}
+	return locs, nil
+}
+
+// Definition handles the "textDocument/definition" request from the client.
+func (s *Server) Definition(
+	ctx context.Context,
+	params *protocol.DefinitionParams,
+) (protocol.DefinitionResult, error) {
+	locs, err := s.resolveLocations(
+		ctx,
+		"textDocument/definition",
+		string(params.TextDocument.URI),
+		params.Position,
+		resolveDefinition,
+	)
+	if err != nil || len(locs) == 0 {
+		return nil, err
+	}
+	return locs, nil
+}
+
+// TypeDefinition handles the "textDocument/typeDefinition" request from the
+// client.
+func (s *Server) TypeDefinition(
+	ctx context.Context,
+	params *protocol.TypeDefinitionParams,
+) (protocol.DefinitionResult, error) {
+	locs, err := s.resolveLocations(
+		ctx,
+		"textDocument/typeDefinition",
+		string(params.TextDocument.URI),
+		params.Position,
+		resolveTypeDefinition,
+	)
+	if err != nil || len(locs) == 0 {
+		return nil, err
+	}
+	return locs, nil
+}
+
+// Implementation handles the "textDocument/implementation" request from the
+// client.
+func (s *Server) Implementation(
+	ctx context.Context,
+	params *protocol.ImplementationParams,
+) (protocol.DefinitionResult, error) {
+	locs, err := s.resolveLocations(
+		ctx,
+		"textDocument/implementation",
+		string(params.TextDocument.URI),
+		params.Position,
+		resolveImplementation,
+	)
+	if err != nil || len(locs) == 0 {
+		return nil, err
+	}
+	return locs, nil
+}
+
+// References handles the "textDocument/references" request from the client.
+func (s *Server) References(
+	ctx context.Context,
+	params *protocol.ReferenceParams,
+) ([]protocol.Location, error) {
+	locs, err := s.resolveLocations(
+		ctx,
+		"textDocument/references",
+		string(params.TextDocument.URI),
+		params.Position,
+		func(
+			ctx context.Context,
+			fsCache *FsCache,
+			uriStr string,
+			workspaceRoot string,
+			cfg *Config,
+			pos protocol.Position,
+		) (protocol.LocationSlice, error) {
+			return findReferences(
+				ctx,
+				fsCache,
+				uriStr,
+				workspaceRoot,
+				cfg,
+				pos,
+				params.Context.IncludeDeclaration,
+			)
+		},
+	)
+	if err != nil || len(locs) == 0 {
+		return nil, err
+	}
+	return locs, nil
 }
 
 // DocumentSymbol handles the "textDocument/documentSymbol" request from the client.

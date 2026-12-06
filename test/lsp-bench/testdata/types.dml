@@ -1,0 +1,15 @@
+dml 1.4;
+
+
+constant BASIC_REG_SIZE = 4;
+constant BASIC_MAGIC = 0x1A2B3C4D;
+
+typedef struct {
+    uint32 mode;
+    uint32 flags;
+} basic_cfg_t;
+
+
+template basic_identifiable {
+    param ident_tag default BASIC_MAGIC;
+}

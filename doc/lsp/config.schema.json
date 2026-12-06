@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/timoschenko/dmltools/blob/master/doc/lsp/config.schema.json",
+  "title": "dmlsp LSP Settings",
+  "description": "Configuration settings schema for the DML Language Server (dmlsp), passed via initializationOptions, workspace/didChangeConfiguration, or workspace/configuration.",
+  "type": ["object", "null"],
+  "properties": {
+    "dmlsp": {
+      "$ref": "#/$defs/dmlspSection"
+    }
+  },
+  "additionalProperties": true,
+  "examples": [
+    {
+      "dmlsp": {
+        "include": {
+          "*": ["/path/to/include/globally"],
+          "common/*": [
+            "/path/that/unlocks/only/for/files/in/common",
+            "and/some/more"
+          ]
+        },
+        "define": {
+          "pci*": {
+            "pcie_version": "6p1",
+            "use_common": true,
+            "lanes": 16,
+            "deprecated_flag": null
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "dmlspSection": {
+      "title": "dmlsp Section",
+      "description": "Unwrapped settings object for the \"dmlsp\" configuration section (also returned directly by workspace/configuration for section \"dmlsp\").",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "include": {
+          "title": "Per-file include directories (-I)",
+          "description": "Maps gitignore-style file glob patterns to ordered lists of additional DML import search directories. Matching rules are merged from least-specific to most-specific and deduplicated.",
+          "type": ["object", "null"],
+          "propertyNames": {
+            "$ref": "#/$defs/globPattern"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "description": "Include directories (-I) added for files matching this pattern. Relative paths are resolved against workspaceRoot; absolute paths are used as-is.",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S",
+              "description": "Non-empty filesystem path to an include directory."
+            }
+          }
+        },
+        "define": {
+          "title": "Per-file compile-time defines (-D)",
+          "description": "Maps gitignore-style file glob patterns to maps of DML compile-time parameter definitions (-D). Matching rules are merged with more-specific patterns overriding less-specific patterns.",
+          "type": ["object", "null"],
+          "propertyNames": {
+            "$ref": "#/$defs/globPattern"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "description": "Compile-time parameter definitions for files matching this pattern.",
+            "propertyNames": {
+              "$ref": "#/$defs/defineIdent"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/defineValue"
+            }
+          }
+        }
+      }
+    },
+    "globPattern": {
+      "title": "Gitignore-style file glob pattern",
+      "description": "Gitignore-style glob matched against workspace-relative POSIX paths. Patterns without '/' are unanchored and match any filename anywhere (e.g. \"*\", \"pci*\"); patterns containing '/' are anchored to workspaceRoot with '*' matching one segment and '**' matching recursively (e.g. \"common/*\", \"common/**\"). Must not end with '/' or contain '//'.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!.*//).*[^/]$"
+    },
+    "defineIdent": {
+      "title": "DML define identifier",
+      "description": "Valid DML identifier for a -D compile-time parameter.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "defineValue": {
+      "title": "DML define value",
+      "description": "Compile-time DML literal value (boolean, number, or string). A JSON null undefines an inherited define from a less-specific pattern.",
+      "type": ["boolean", "number", "string", "null"]
+    }
+  }
+}

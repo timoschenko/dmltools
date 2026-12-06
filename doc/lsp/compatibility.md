@@ -21,16 +21,23 @@ their specific limitations, and unsupported LSP commands.
 
 | Method | Direction | Type | Support Level | Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| `initialize` | Client -> Server | Request | Supported (with limitations) | Negotiates capabilities and sets primary workspace root. |
-| `initialized` | Client -> Server | Notification | Supported | Completes initialization handshake. |
+| `initialize` | Client -> Server | Request | Supported (with limitations) | Negotiates capabilities, sets primary workspace root, and parses `initializationOptions.dmlsp`. |
+| `initialized` | Client -> Server | Notification | Supported | Completes initialization handshake and pulls `dmlsp` settings via `workspace/configuration` when applicable. |
 | `shutdown` | Client -> Server | Request | Supported | Transitions server to shut-down state prior to `exit`. |
 | `exit` | Client -> Server | Notification | Supported | Terminates server process (`0` after `shutdown`, `1` otherwise). |
+| `workspace/didChangeConfiguration` | Client -> Server | Notification | Supported (with limitations) | Atomically applies pushed `"dmlsp"` settings or pulls section `"dmlsp"` via `workspace/configuration`. |
+| `workspace/configuration` | Server -> Client | Request | Supported | Pulls `"dmlsp"` configuration when client supports `workspace.configuration`. |
+| `window/showMessage` | Server -> Client | Notification | Supported | Reports invalid `"dmlsp"` configuration payloads (`MessageType.Error`). |
 | `textDocument/didOpen` | Client -> Server | Notification | Supported | Registers in-memory buffer and runs immediate diagnostics. |
 | `textDocument/didChange` | Client -> Server | Notification | Supported (with limitations) | Applies incremental or full edits and schedules debounced diagnostics. |
 | `textDocument/didSave` | Client -> Server | Notification | Supported (with limitations) | Updates buffer if text is provided and runs immediate diagnostics. |
 | `textDocument/didClose` | Client -> Server | Notification | Supported (with limitations) | Clears diagnostics for the file and drops the in-memory buffer. |
 | `textDocument/publishDiagnostics` | Server -> Client | Notification | Supported (with limitations) | Pushes syntax errors and DML 1.2 `EUNIMPL` warnings. |
-| `textDocument/definition` | Client -> Server | Request | Supported (with limitations) | Resolves symbols, hierarchies, templates, and `import` paths. |
+| `textDocument/declaration` | Client -> Server | Request | Supported (with limitations) | Resolves root-most abstract/default declarations and forward/extern declarations. |
+| `textDocument/definition` | Client -> Server | Request | Supported (with limitations) | Resolves symbols, hierarchies, composite fields, templates, `in each`, and `import` paths. |
+| `textDocument/typeDefinition` | Client -> Server | Request | Supported (with limitations) | Resolves explicit types, `sequence(T)`, `typeof`, and object-applied templates. |
+| `textDocument/implementation` | Client -> Server | Request | Supported (with limitations) | Resolves transitive template implementers, member overrides, and `implement` blocks. |
+| `textDocument/references` | Client -> Server | Request | Supported (with limitations) | Finds all workspace/file references and template member families. |
 | `textDocument/documentSymbol` | Client -> Server | Request | Supported (with limitations) | Computes hierarchical document symbol tree for outline and breadcrumbs. |
 | `textDocument/semanticTokens/full` | Client -> Server | Request | Supported (with limitations) | Computes semantic highlighting tokens for an entire document. |
 | `textDocument/semanticTokens/range` | Client -> Server | Request | Supported (with limitations) | Computes semantic highlighting tokens overlapping a requested range. |
@@ -42,20 +49,27 @@ their specific limitations, and unsupported LSP commands.
 #### Lifecycle
 
 - **`initialize`** *(Request, Client -> Server)*
-  - **Behavior**: Records client info, determines the workspace root, transitions the server to the initialized state, and advertises:
+  - **Behavior**: Records client info, determines the workspace root, reads optional `initializationOptions.dmlsp` (`include` and `define` per-file wildcard rules), transitions the server to the initialized state, and advertises:
     - `positionEncoding`: `"utf-16"`
     - `textDocumentSync`: `{ openClose: true, change: 2 (Incremental), save: {} }`
+    - `declarationProvider`: `true`
     - `definitionProvider`: `true`
+    - `typeDefinitionProvider`: `true`
+    - `implementationProvider`: `true`
+    - `referencesProvider`: `true`
     - `documentSymbolProvider`: `true`
     - `semanticTokensProvider`: `{ legend: { tokenTypes: [...], tokenModifiers: [...] }, full: true, range: true }`
   - **Limitations**:
     - **Single Workspace Root**: Only `workspaceFolders[0].uri` (or `rootUri` if `workspaceFolders` is empty) is used as the workspace root for `import` path lookup. Additional folders in multi-root workspaces are ignored.
-    - **No `initializationOptions`**: Custom initialization options (such as extra import include directories or custom diagnostic debounce settings) are not supported.
     - **Single Initialization**: Calling `initialize` more than once returns an `already initialized` error.
 
 - **`initialized`** *(Notification, Client -> Server)*
-  - **Behavior**: Logs completion of the initialization handshake.
-  - **Limitations**: Does not perform dynamic capability registration (`client/registerCapability`) or workspace configuration queries.
+  - **Behavior**: Logs completion of the initialization handshake, reports any deferred `initializationOptions` validation error via `window/showMessage`, and pulls section `"dmlsp"` via `workspace/configuration` if the client advertised `capabilities.workspace.configuration` and no initial config was set.
+  - **Limitations**: Does not perform dynamic capability registration (`client/registerCapability`).
+
+- **`workspace/didChangeConfiguration`** *(Notification, Client -> Server)*
+  - **Behavior**: When `settings` contains a `"dmlsp"` object, validates and applies it atomically; on validation errors (such as unknown keys or malformed globs), keeps the previous valid configuration and notifies the client via `window/showMessage`. When `settings` is `null` or `{}` and the client supports `workspace/configuration`, pulls section `"dmlsp"` instead.
+  - **Limitations**: Does not re-publish diagnostics for already-open files on config change (configured `define` values are not yet evaluated in `#if` diagnostics).
 
 - **`shutdown`** *(Request, Client -> Server)*
   - **Behavior**: Transitions the server to the shut-down state so the subsequent `exit` notification exits cleanly.
@@ -102,14 +116,35 @@ their specific limitations, and unsupported LSP commands.
 #### Language Features
 
 - **`textDocument/definition`** *(Request, Client -> Server)*
-  - **Behavior**: Resolves DML identifiers, dotted member access chains (`a.b.c`), hierarchy keywords (`this`, `parent`, `dev`), `template` references (`is ...`), and `import "..."` targets across open buffers and on-disk imported files.
+  - **Behavior**: Resolves DML identifiers, dotted/arrow member chains (`a.b.c`, `p->f`), composite `struct`/`union`/`layout`/`bitfields` fields, designated initializers (`{ .f = v }`), hierarchy keywords (`this`, `parent`, `dev`, `default()`), `template` references (`is ...`), scoped `in each` members, and `import "..."` targets across open buffers, imported files, and sibling-imported compilation-unit files. Returns `Location[]` (`null` when unresolved).
   - **Limitations**:
-    - **Single Location Result**: Returns a single `Location` object rather than `Location[]` or `LocationLink[]`. When a `param` or `default method` is declared in a template and overridden in an object, only the highest-precedence match in scope resolution order is returned.
-    - **Import Search Scope**: Searches only the importing file's directory and the primary workspace root (plus their `1.4/` subdirectories); external include directories (`-I` paths) outside the workspace are not supported.
-    - **`in each` Blocks**: Template applications and declarations inside `in each` statements are not indexed or resolved.
+    - **Import Search Scope**: Searches the importing file's directory, matching configured `dmlsp.include` directories, and the primary workspace root (plus their `1.4/` subdirectories).
     - **Embedded C Blocks**: Symbols defined inside `header %{ ... %}` and `footer %{ ... %}` C blocks are not indexed.
-    - **Flat Method Scope**: Local variables inside nested `{ ... }` blocks within the same method share a flat method-level scope; shadowed names inside separate nested blocks resolve to the last declaration in that method.
-    - **Files with Syntax Errors**: When a buffer contains syntax errors, resolution relies on a best-effort partial parse of the current buffer, so symbols located after a parse failure may not resolve.
+    - **DML 1.2 Fallback**: Files with a `dml 1.2;` header return `null`.
+    - **Files with Syntax Errors**: When a buffer contains syntax errors, resolution falls back to best-effort partial parse and line-based chain extraction, so symbols after a parse failure may not resolve.
+
+- **`textDocument/declaration`** *(Request, Client -> Server)*
+  - **Behavior**: Resolves root-most abstract (`shared method`, untyped/typed `param`) or `default` declarations in the template inheritance hierarchy, as well as forward/`extern` declarations for `struct`/`typedef`/`extern` symbols. Falls back to `textDocument/definition` when no distinct base/forward declaration exists. Returns `Location[]` (`null` when unresolved).
+  - **Limitations**:
+    - **DML 1.2 Fallback & Embedded C Blocks**: Same scope and syntax-error limitations as `textDocument/definition`.
+
+- **`textDocument/typeDefinition`** *(Request, Client -> Server)*
+  - **Behavior**: Resolves variable, parameter, typed `param`, `extern`, composite field, `after h -> (arg)` hook binding, `each` loop, `sequence(T)`, and `typeof(...)` types to `typedef`, `struct`, `union`, inline composite (`layout`/`bitfields`), or `template` locations; resolves DML objects (`bank`, `register`, `field`, `this`, `parent`, `dev`) to their applied templates. Returns `Location[]` (`null` for built-in primitive types or unresolved symbols).
+  - **Limitations**:
+    - **Built-in Types**: C/DML primitive types (`int`, `uint32`, `bool`, `size_t`, etc.) have no user source location and return `null`.
+    - **DML 1.2 Fallback & Embedded C Blocks**: Same scope and syntax-error limitations as `textDocument/definition`.
+
+- **`textDocument/implementation`** *(Request, Client -> Server)*
+  - **Behavior**: Scans `.dml` files in the workspace on demand (respecting `.gitignore` and open buffers) to resolve: (1) `template`s -> transitive sub-templates, matching objects (`is`, body `is ...;`, `device`), and `in each` blocks; (2) template `method`s/`param`s -> overrides across transitive implementers; and (3) `interface <name>` -> matching `implement <name>` blocks. Returns `Location[]` (`null` when none found).
+  - **Limitations**:
+    - **Workspace & Import Scope**: Only searches `.dml` files under `workspaceRoot`, open editor buffers, and their transitive imports.
+    - **DML 1.2 Fallback**: Files declaring `dml 1.2;` are skipped.
+
+- **`textDocument/references`** *(Request, Client -> Server)*
+  - **Behavior**: Finds all references across the current file (fast path for lexical method/block locals) or `.gitignore`-filtered workspace compilation unit(s). Groups template `method`/`param` declarations and overrides into one reference family, supports `import "..."` references, and honors `context.includeDeclaration`. Returns `Location[]` (`null` when none found).
+  - **Limitations**:
+    - **Workspace & Import Scope**: Same workspace discovery scope as `textDocument/implementation`; symbols inside `header %{ ... %}` / `footer %{ ... %}` C blocks are not indexed.
+    - **DML 1.2 Fallback**: Files declaring `dml 1.2;` return `null`.
 
 - **`textDocument/documentSymbol`** *(Request, Client -> Server)*
   - **Behavior**: Returns a hierarchical `DocumentSymbol[]` outline representing `device`, `template`, objects (`bank`, `register`, `field`, `group`, `port`, `connect`, `implement`, `interface`, `attribute`, `event`, `subdevice`), `in each` blocks, `method`s, `param`s, `session`/`saved` variables, `hook`s, `constant`s, `loggroup`s, `typedef`s (with nested composite struct/union/layout/bitfields members), and `extern`s. `#if` and `#else` branches are flattened into the enclosing parent.
@@ -140,15 +175,6 @@ Any LSP 3.17 request or notification not listed in Section 2 is **unsupported** 
 | `textDocument/formatting` | Client -> Server | Unsupported in `dmlsp`. Use the standalone `dmlfmt` CLI tool for DML code formatting (see the [DML Code Formatting Guide](../format/README.md)). |
 | `textDocument/rangeFormatting` | Client -> Server | Unsupported in `dmlsp`. |
 | `textDocument/onTypeFormatting` | Client -> Server | Unsupported in `dmlsp`. |
-
-### Code Navigation
-
-| Method | Direction | Notes |
-| :--- | :--- | :--- |
-| `textDocument/declaration` | Client -> Server | Unsupported. |
-| `textDocument/typeDefinition` | Client -> Server | Unsupported. |
-| `textDocument/implementation` | Client -> Server | Unsupported. |
-| `textDocument/references` | Client -> Server | Unsupported (Find All References is not available). |
 
 ### Coding Assistance & Intelligence
 
@@ -225,7 +251,6 @@ Any LSP 3.17 request or notification not listed in Section 2 is **unsupported** 
 | Method | Direction | Notes |
 | :--- | :--- | :--- |
 | `workspace/didChangeWorkspaceFolders` | Client -> Server | Unsupported (restart server or reopen workspace to change workspace root). |
-| `workspace/didChangeConfiguration` | Client -> Server | Unsupported. |
 | `workspace/didChangeWatchedFiles` | Client -> Server | Unsupported. |
 | `workspace/executeCommand` | Client -> Server | Unsupported. |
 | `workspace/applyEdit` | Server -> Client | Unsupported. |

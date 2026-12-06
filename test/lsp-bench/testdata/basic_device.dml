@@ -1,0 +1,29 @@
+dml 1.4;
+device basic_device;
+
+
+import "hw/regs.dml";
+
+session basic_cfg_t active_cfg;
+
+
+bank regs is basic_reg_bank {
+    register ctrl size 4 @ 0x00 {
+        field enable @ [0] is ctrl_field;
+
+        method read_with_sibling() -> (uint64) {
+            return parent.status.val + this.val;
+        }
+    }
+
+    register status size 4 @ 0x04 is status_reg {
+        param init_val = BASIC_MAGIC;
+    }
+}
+
+
+method init() {
+    default();
+    active_cfg.mode = 1;
+    dev.regs.ctrl.enable.set(1);
+}
