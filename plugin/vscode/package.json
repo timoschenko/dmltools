@@ -1,0 +1,158 @@
+{
+  "name": "dml",
+  "displayName": "DML (Device Modeling Language)",
+  "description": "Device Modeling Language (DML) support powered by dmlsp",
+  "version": "0.1.0",
+  "publisher": "timoschenko",
+  "license": "GPL-2.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/timoschenko/dmltools.git"
+  },
+  "homepage": "https://github.com/timoschenko/dmltools#readme",
+  "bugs": {
+    "url": "https://github.com/timoschenko/dmltools/issues"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In untrusted workspaces, workspace overrides for dml.server.path and dml.server.args are ignored and the bundled or PATH dmlsp binary is used.",
+      "restrictedConfigurations": [
+        "dml.server.path",
+        "dml.server.args"
+      ]
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "dml",
+        "aliases": [
+          "DML",
+          "dml"
+        ],
+        "extensions": [
+          ".dml"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "dml",
+        "scopeName": "source.dml",
+        "path": "./syntaxes/dml.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.c.dml": "c"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "dml.restartServer",
+        "title": "DML: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "DML (dmlsp)",
+      "properties": {
+        "dml.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "restricted": true,
+          "description": "Custom path to the dmlsp executable. When empty, the extension uses the bundled dmlsp binary and falls back to dmlsp on PATH."
+        },
+        "dml.server.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "restricted": true,
+          "description": "Extra CLI arguments passed to dmlsp (for example, [\"--verbose\", \"--log-file\", \"/tmp/dmlsp.log\"])."
+        },
+        "dml.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces the communication between VS Code and the dmlsp language server."
+        },
+        "dmlsp.include": {
+          "type": "object",
+          "default": {},
+          "description": "Maps gitignore-style file glob patterns to ordered lists of additional DML import search directories (-I).",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "dmlsp.define": {
+          "type": "object",
+          "default": {},
+          "description": "Maps gitignore-style file glob patterns to maps of DML compile-time parameter definitions (-D).",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "boolean",
+                "number",
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "dmlsp.format.enable": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable opt-in whole-document formatting via dmlsp."
+        },
+        "dmlsp.format.lineLength": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 99,
+          "description": "Maximum recommended line length in characters before wrapping."
+        },
+        "dmlsp.format.fast": {
+          "type": "boolean",
+          "default": false,
+          "description": "Skip post-format re-parse and idempotency validation (mirrors dmlfmt --fast)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/esbuild.mjs --production",
+    "build:debug": "node scripts/esbuild.mjs",
+    "test": "node scripts/esbuild.mjs --test && node --test dist-test/server.test.js",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['dist','dist-test','bin']) fs.rmSync(p,{recursive:true,force:true});\""
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.91.0",
+    "@vscode/vsce": "^3.3.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}

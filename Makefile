@@ -265,4 +265,38 @@ test-tools:
 	(cd tools/licensecheck && $(GO) test -v ./...)
 	(cd tools/baker && $(GO) test -v ./...)
 
-.PHONY: format generate test test-race test-ndebug coverage clean-coverage clean clean-gocache clean-go-testcache clean-go-fuzzcache web goreleaser-check goreleaser-build goreleaser-snapshot web-dist doc doc-web license-check grammar-diag test-tools
+VSCODE_PLUGIN_DIR := plugin/vscode
+VSCODE_PLUGIN_OUT_DIR := $(BUILD_DIR_FULLPATH)/vscode
+VSCODE_PLUGIN_BIN_DIR := $(VSCODE_PLUGIN_OUT_DIR)/bin
+
+build-vscode-plugin-bins: build-gocache
+	@$(MKDIRS) \
+		$(VSCODE_PLUGIN_BIN_DIR)/linux-x64 \
+		$(VSCODE_PLUGIN_BIN_DIR)/linux-arm64 \
+		$(VSCODE_PLUGIN_BIN_DIR)/darwin-x64 \
+		$(VSCODE_PLUGIN_BIN_DIR)/darwin-arm64 \
+		$(VSCODE_PLUGIN_BIN_DIR)/win32-x64
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -tags dmltools.ndebug -ldflags "-s -w $(GO_LDFLAGS)" -o $(VSCODE_PLUGIN_BIN_DIR)/linux-x64/dmlsp ./cmd/dmlsp
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -tags dmltools.ndebug -ldflags "-s -w $(GO_LDFLAGS)" -o $(VSCODE_PLUGIN_BIN_DIR)/linux-arm64/dmlsp ./cmd/dmlsp
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 $(GO) build -tags dmltools.ndebug -ldflags "-s -w $(GO_LDFLAGS)" -o $(VSCODE_PLUGIN_BIN_DIR)/darwin-x64/dmlsp ./cmd/dmlsp
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -tags dmltools.ndebug -ldflags "-s -w $(GO_LDFLAGS)" -o $(VSCODE_PLUGIN_BIN_DIR)/darwin-arm64/dmlsp ./cmd/dmlsp
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -tags dmltools.ndebug -ldflags "-s -w $(GO_LDFLAGS)" -o $(VSCODE_PLUGIN_BIN_DIR)/win32-x64/dmlsp.exe ./cmd/dmlsp
+
+build-vscode-plugin:
+	$(MAKE) -C $(VSCODE_PLUGIN_DIR) build
+
+test-vscode-plugin:
+	$(MAKE) -C $(VSCODE_PLUGIN_DIR) test
+
+check-vscode-plugin:
+	$(MAKE) -C $(VSCODE_PLUGIN_DIR) check
+
+package-vscode-plugin: build-vscode-plugin-bins
+	rm -f "$(VSCODE_PLUGIN_OUT_DIR)"/dml-vscode-extension_*.vsix
+	$(MAKE) -C $(VSCODE_PLUGIN_DIR) package VERSION="$(GIT_VERSION)" BIN_DIR="$(VSCODE_PLUGIN_BIN_DIR)" OUT_DIR="$(VSCODE_PLUGIN_OUT_DIR)"
+
+clean-vscode-plugin:
+	$(MAKE) -C $(VSCODE_PLUGIN_DIR) clean
+	rm -rf $(VSCODE_PLUGIN_OUT_DIR)
+
+.PHONY: format generate test test-race test-ndebug coverage clean-coverage clean clean-gocache clean-go-testcache clean-go-fuzzcache web goreleaser-check goreleaser-build goreleaser-snapshot web-dist doc doc-web license-check grammar-diag test-tools build-vscode-plugin-bins build-vscode-plugin test-vscode-plugin check-vscode-plugin package-vscode-plugin clean-vscode-plugin

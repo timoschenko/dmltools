@@ -142,6 +142,8 @@ archives:
 
 checksum:
   name_template: "checksums.txt"
+  extra_files:
+    - glob: "./build/vscode/dml-vscode-extension_*.vsix"
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot"
@@ -184,3 +186,4 @@ release:
   draft: false
   extra_files:
     - glob: "./coverage.html"
+    - glob: "./build/vscode/dml-vscode-extension_*.vsix"

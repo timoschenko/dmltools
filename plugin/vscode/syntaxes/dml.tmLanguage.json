@@ -1,0 +1,129 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "DML",
+  "scopeName": "source.dml",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#c-block"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.documentation.dml",
+          "begin": "/\\*\\*(?!/)",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.dml"
+            }
+          },
+          "end": "\\*/",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.dml"
+            }
+          }
+        },
+        {
+          "name": "comment.block.dml",
+          "begin": "/\\*",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.dml"
+            }
+          },
+          "end": "\\*/",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.dml"
+            }
+          }
+        },
+        {
+          "name": "comment.line.double-slash.dml",
+          "match": "//.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.dml",
+          "begin": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.dml"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.dml"
+            }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.dml",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.dml",
+          "begin": "'",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.dml"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.dml"
+            }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.dml",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "c-block": {
+      "name": "meta.embedded.c.dml",
+      "begin": "%\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.dml"
+        }
+      },
+      "end": "%\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.dml"
+        }
+      },
+      "contentName": "meta.embedded.block.c.dml",
+      "patterns": [
+        {
+          "include": "source.c"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        }
+      ]
+    }
+  }
+}

@@ -3,8 +3,8 @@ cmd/dml-web-format/wasm_exec.js
 
 # Ignore nmp pacakges {{{
 node_modules/
-package-lock.json
-package.json
+/package-lock.json
+/package.json
 # }}}
 
 # antlr {{{

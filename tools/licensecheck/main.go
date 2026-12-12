@@ -17,11 +17,12 @@ import (
 )
 
 var defaultSkipDirs = map[string]bool{
-	".git":        true,
-	"venv":        true,
-	"build":       true,
-	".docs-cache": true,
-	".vscode":     true,
+	".git":         true,
+	"venv":         true,
+	"build":        true,
+	".docs-cache":  true,
+	".vscode":      true,
+	"node_modules": true,
 }
 
 func printf(w io.Writer, format string, a ...any) {

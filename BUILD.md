@@ -25,6 +25,7 @@ This document describes how to build, generate parser code, and run tests for `d
 - **Python 3**: Python 3.10+ with `venv` module (used by build scripts and pre-commit hooks)
 - **golangci-lint**: Code linter ([golangci-lint.run](https://golangci-lint.run))
 - **pre-commit**: Git pre-commit hooks framework
+- **Node.js 20+ & npm**: Required only for building, testing, and packaging the VS Code extension under `plugin/vscode/`
 
 ---
 
@@ -54,6 +55,13 @@ make build-wasm         # Build WebAssembly formatter
 If you do not have a Java runtime and want to compile using the committed parser code:
 ```bash
 make build/bin/dmlfmt SKIP_ANTLR=1
+```
+
+### Building & Packaging the VS Code Extension
+```bash
+make build-vscode-plugin    # Typecheck and bundle plugin/vscode/dist/extension.js
+make test-vscode-plugin     # Run TypeScript/Node unit tests for plugin/vscode
+make package-vscode-plugin  # Cross-compile 5 dmlsp targets and produce universal .vsix
 ```
 
 ---

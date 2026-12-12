@@ -418,3 +418,46 @@ func TestRun(t *testing.T) {
 		)
 	}
 }
+
+func TestRunSkipsNodeModules(t *testing.T) {
+	tempDir := t.TempDir()
+
+	canonicalLic, err := os.ReadFile("../../LICENSE")
+	if err != nil {
+		t.Fatalf("failed reading repository LICENSE: %v", err)
+	}
+	rootLic := filepath.Join(tempDir, "LICENSE")
+	// #nosec G703 -- trusted test temp file
+	if err := os.WriteFile(rootLic, canonicalLic, 0o600); err != nil {
+		t.Fatalf("failed writing temp LICENSE: %v", err)
+	}
+
+	nmDir := filepath.Join(tempDir, "plugin", "vscode", "node_modules", "pkg")
+	if err := os.MkdirAll(nmDir, 0o750); err != nil {
+		t.Fatalf("failed creating node_modules dir: %v", err)
+	}
+	nmLic := filepath.Join(nmDir, "LICENSE")
+	mitText := "MIT License\n\nPermission is hereby granted, free of charge.\n"
+	// #nosec G703 -- trusted test temp file
+	if err := os.WriteFile(nmLic, []byte(mitText), 0o600); err != nil {
+		t.Fatalf("failed writing node_modules LICENSE: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"-root", tempDir, "-verbose"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf(
+			"Run(-root tempDir) = %d, want 0; stderr: %s",
+			code,
+			stderr.String(),
+		)
+	}
+	if strings.Contains(stdout.String(), "node_modules") ||
+		strings.Contains(stderr.String(), "node_modules") {
+		t.Errorf(
+			"expected node_modules to be skipped; stdout=%q stderr=%q",
+			stdout.String(),
+			stderr.String(),
+		)
+	}
+}

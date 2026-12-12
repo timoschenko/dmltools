@@ -117,24 +117,25 @@ lspconfig.dmlsp.setup({})
 
 ### VS Code
 
-Because `dmlsp` communicates over standard I/O (`stdio`), you can connect it to VS Code using a generic LSP client extension (such as `generic-lsp-client` / `glspc`).
+The official VS Code extension lives under `plugin/vscode/` and bundles prebuilt `dmlsp` binaries for Linux (`x64`, `arm64`), macOS (`x64`, `arm64`), and Windows (`x64`).
 
-1. Install a generic LSP client extension from the VS Code Marketplace.
-2. Add the following to your user `settings.json` or workspace `.vscode/settings.json`:
+1. **Install the extension:**
+   - Download `dml-vscode-extension_<version>.vsix` from [GitHub Releases](https://github.com/timoschenko/dmltools/releases) (or build it locally with `make package-vscode-plugin`).
+   - Install via CLI or the Extensions view (**Install from VSIX...**):
+
+```bash
+code --install-extension dml-vscode-extension_<version>.vsix
+```
+
+2. **`dmlsp` binary resolution:** By default, the extension uses the bundled `dmlsp` binary for your platform (falling back to `dmlsp` on `PATH`). To use a custom local `dmlsp` build, set `"dml.server.path"` in VS Code `settings.json`:
 
 ```json
 {
-  "files.associations": {
-    "*.dml": "dml"
-  },
-  "glspc.serverPath": "dmlsp",
-  "glspc.serverArgs": [],
-  "glspc.languageId": "dml"
+  "dml.server.path": "/path/to/dmltools/build/bin/dmlsp"
 }
 ```
 
-If `dmlsp` is not on your `PATH`, set `"glspc.serverPath"`
-to the full path of the `dmlsp` executable.
+> **Alternative (Generic LSP Client):** If you prefer to manage `dmlsp` manually without installing the official extension, you can connect any generic `stdio` LSP client (such as `glspc`) with `"files.associations": { "*.dml": "dml" }`, `"glspc.serverPath": "dmlsp"`, and `"glspc.languageId": "dml"`.
 
 ---
 
@@ -223,6 +224,17 @@ See [`config.schema.json`](config.schema.json) for the formal JSON Schema (Draft
     },
   })
   ```
+- **VS Code (Official DML extension `settings.json`)**:
+  ```json
+  {
+    "dmlsp.include": {
+      "*": ["/path/to/simics/dml"],
+      "common/*": ["extra/include"]
+    },
+    "dmlsp.format.enable": true,
+    "dmlsp.format.lineLength": 99
+  }
+  ```
 - **VS Code (`glspc`)**:
   ```json
   "glspc.initializationOptions": {
@@ -250,6 +262,10 @@ and `--log-file` in your editor's `dmlsp` command arguments.
 - **Neovim**:
   ```lua
   cmd = { "dmlsp", "--verbose", "--log-file", "/tmp/dmlsp.log" }
+  ```
+- **VS Code (Official DML extension)**:
+  ```json
+  "dml.server.args": ["--verbose", "--log-file", "/tmp/dmlsp.log"]
   ```
 - **VS Code (`glspc`)**:
   ```json

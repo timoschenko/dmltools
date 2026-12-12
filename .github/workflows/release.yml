@@ -66,6 +66,19 @@ jobs:
         timeout-minutes: 3
         run: make test-tools
 
+      - name: Set up Node.js (for VS Code plugin)
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'plugin/vscode/package-lock.json'
+
+      - name: Test and package VS Code plugin
+        timeout-minutes: 10
+        run: |
+          make test-vscode-plugin
+          make package-vscode-plugin GIT_VERSION="${GITHUB_REF_NAME#v}"
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
