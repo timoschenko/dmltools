@@ -27,9 +27,9 @@ const _ObjectKind_name = "objectbankregisterfieldgroupportconnectimplementinterf
 var _ObjectKind_index = [...]uint8{0, 6, 10, 18, 23, 28, 32, 39, 48, 57, 66, 71, 80}
 
 func (i ObjectKind) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_ObjectKind_index)-1 {
+	if i < 0 || i > 11 {
 		return "ObjectKind(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := uint64(i) - 0
 	return _ObjectKind_name[_ObjectKind_index[idx]:_ObjectKind_index[idx+1]]
 }

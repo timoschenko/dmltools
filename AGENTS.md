@@ -26,7 +26,7 @@
   1. Formats `grammar/dml/dml.g4` using the cached ANTLR formatter JAR (`make format`).
   2. Runs ANTLR 4.13.2 to produce intermediate Go parser/lexer files in `grammar/dml/`.
   3. Runs `tools/baker` to split monolithic `dml_parser.go` into per-rule context files (`pkg/dmlex/dml_parser_*_context.go`) and removes `grammar/dml/dml_*.go`.
-  4. Runs `go generate ./pkg/dmlex/...` (`stringer -type=TokenType` -> `pkg/dmlex/tokentype_string.go`).
+  4. Runs `go generate ./pkg/dmlex/... ./pkg/dmlast/...` (`stringer` -> `*_string.go`).
 - **Generated vs. hand-written files in `pkg/dmlex/`**:
   - **Generated (never edit manually)**: `dml_parser_*.go`, `dml_lexer.go`, `dml_listener.go`, `dml_base_listener.go`, `tokentype_string.go`.
   - **Hand-written (safe to edit)**: `doc.go`, `error_format.go`, `error_listener.go`, `file.go`, `imports.go`, `listener.go`, `porting.go`, `synthetic_token.go`, `version.go`.
