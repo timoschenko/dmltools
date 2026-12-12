@@ -282,7 +282,26 @@ Token modifiers emitted in bitmask form: `declaration`, `definition`, `readonly`
 
 ---
 
-## 6. Document Formatting
+## 6. Code Completion
+
+`dmlsp` advertises `completionProvider` (`triggerCharacters: [".", ">", "\"", "/"]`) and serves `textDocument/completion` requests with plain-text `TextEdit` items, eager declaration signatures/types in `detail`, and cleaned doc-comment and inline object descriptions in `documentation`.
+
+### Context-Aware Suggestions
+
+- **Member Access (`.` and `->`)**: Suggests direct children, inherited template and `in each` members, implicit built-in object template members (`dml-builtins.dml`), `parent`, `dev.` members, `each T` loop variables, and `struct`/`union`/`layout`/`bitfields` fields (including through `typedef` aliases, pointers, arrays, `typeof(...)`, `cast(...)`, and method return values).
+- **Templates & Interfaces**: Typing after `is`, inside `is (...)`, `in each ...`, `each ...`, or `sequence(...)` suggests visible `template` definitions while excluding self-inheritance and duplicates already listed in the clause; `implement ` suggests visible `interface` declarations.
+- **Import Paths**: Inside `import "..."`, suggests `.dml` files and subdirectories along `dmlsp`'s import search path (`./`, `../`, bare paths, `1.4/` subdirectories, per-file `dmlsp.include` directories, and open unsaved buffers) with segment-level `TextEdit` replacements.
+- **Designated Initializers**: Inside `{ .` or `{ .a = 1, .`, suggests remaining uninitialized fields of the target `struct`, `union`, `layout`, or `bitfields`.
+- **Overrides & Directives**: Typing after `param `, `[qualifiers] method `, or `in <objectKind> ` suggests overridable/extendable declarations from inherited templates or matching objects; specialized contexts also complete `log` kinds (`info`, `warning`, `error`, `spec_viol`, `unimpl`, `critical`), `loggroup`s, `bitorder` (`be`, `le`), `provisional` features, and `dml 1.4`.
+- **Types, Scoped Symbols & Keywords**: Suggests visible `typedef`/`struct`/`union` tags and built-in DML/C types in type positions, lexical locals (declared before the cursor) and parameters, enclosing object/inherited members, `this`/`parent`/`dev`/`default`, compilation-unit globals, configured `-D` defines, and context-valid DML 1.4 keywords (including `#`-prefixed directives).
+
+### Suppression Rules
+
+Completion intentionally returns no items inside comments (`//`, `/* ... */`), embedded C blocks (`%{ ... %}`), character literals, non-import string literals, float decimals (`123.`), ellipsis (`...`), `dml 1.2;` files, and fresh declaration-name slots (such as `template <name>`, `constant <name>`, or `local uint32 <name>`).
+
+---
+
+## 7. Document Formatting
 
 `dmlsp` supports whole-document formatting via `textDocument/formatting` powered by the same `pkg/printer` formatting and safety-validation engine as `dmlfmt`.
 
@@ -316,7 +335,7 @@ Document formatting is **opt-in** (`dmlsp.format.enable` defaults to `false`). C
 
 ---
 
-## 7. Known Limitations
+## 8. Known Limitations
 
 - **Compile-Time Defines (`-D`) & `#if` Evaluation**: `dmlsp.define` entries are parsed, validated, and resolved via `pkg/lsp`, but `dmlsp` does not yet evaluate `#if` / `#else` preprocessor conditions using those defines; both branches continue to be indexed syntactically.
 - **External Include Discovery Boundary**: Workspace-wide features (`textDocument/implementation`, `textDocument/references`) scan `.dml` files under `workspaceRoot` plus transitive imports discovered through configured `dmlsp.include` paths, rather than scanning every file inside external `-I` directories eagerly.

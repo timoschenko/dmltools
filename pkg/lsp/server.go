@@ -281,6 +281,9 @@ func (s *Server) Initialize(
 		ImplementationProvider: protocol.Boolean(true),
 		ReferencesProvider:     protocol.Boolean(true),
 		DocumentSymbolProvider: protocol.Boolean(true),
+		CompletionProvider: &protocol.CompletionOptions{
+			TriggerCharacters: []string{".", ">", `"`, "/"},
+		},
 		SemanticTokensProvider: &protocol.SemanticTokensOptions{
 			Legend: SemanticTokensLegend(),
 			Full:   protocol.Boolean(true),
@@ -965,6 +968,52 @@ func (s *Server) Formatting(
 	}
 
 	return edits, nil
+}
+
+// Completion handles the "textDocument/completion" request from the client.
+func (s *Server) Completion(
+	ctx context.Context,
+	params *protocol.CompletionParams,
+) (protocol.CompletionResult, error) {
+	uriStr := string(params.TextDocument.URI)
+	s.logger.Debug("textDocument/completion",
+		slog.String("uri", uriStr),
+		slog.Int("line", int(params.Position.Line)),
+		slog.Int("character", int(params.Position.Character)),
+		slog.Int("triggerKind", int(params.Context.TriggerKind)),
+	)
+
+	s.mu.Lock()
+	wsRoot := s.workspaceRoot
+	cfg := s.config
+	s.mu.Unlock()
+
+	res, err := completeAt(
+		ctx,
+		s.fsCache,
+		uriStr,
+		wsRoot,
+		cfg,
+		params.Position,
+		params.Context,
+	)
+	if err != nil {
+		if errors.Is(err, context.Canceled) ||
+			errors.Is(err, context.DeadlineExceeded) {
+			s.logger.Debug("completion request canceled",
+				slog.String("uri", uriStr),
+				slog.Any("error", err),
+			)
+		} else {
+			s.logger.Error("completion request failed",
+				slog.String("uri", uriStr),
+				slog.Any("error", err),
+			)
+		}
+		return nil, err
+	}
+
+	return res, nil
 }
 
 // DidOpen handles the "textDocument/didOpen" notification.
