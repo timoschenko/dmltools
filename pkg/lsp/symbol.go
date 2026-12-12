@@ -50,6 +50,8 @@ type Symbol struct {
 	Name         string
 	Kind         SymbolKind
 	ObjectKind   dmlast.ObjectKind
+	Detail       string
+	Doc          string
 	URI          uri.URI
 	NameRange    protocol.Range
 	FullRange    protocol.Range

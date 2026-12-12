@@ -262,6 +262,7 @@ func (c *symbolCollector) populateCompositeChildren(
 		fSym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindField,
+			Detail:       formatFieldVarType(fv),
 			URI:          c.fileSymbols.URI,
 			NameRange:    nameRange,
 			FullRange:    toProtoRange(c.src, fv.Span()),
@@ -304,6 +305,7 @@ func (c *symbolCollector) recordTypedParam(
 	pSym := &Symbol{
 		Name:      name,
 		Kind:      SymbolKindParameter,
+		Detail:    formatTypedBinding(p, false),
 		URI:       c.fileSymbols.URI,
 		NameRange: toProtoRange(c.src, p.Name().Span()),
 		FullRange: toProtoRange(c.src, p.Span()),
@@ -311,6 +313,11 @@ func (c *symbolCollector) recordTypedParam(
 		DefScope:  scope,
 		TypeExpr:  p.Type(),
 		IsConst:   p.IsConst(),
+	}
+	if pv, isParam := p.(dmlast.ParamVar); isParam {
+		if dt := formatTypedBinding(pv, pv.IsInline()); dt != "" {
+			pSym.Detail = dt
+		}
 	}
 	if isCompositeWithBody(p.Type()) {
 		c.populateCompositeChildren(pSym, p.Type(), scope)
@@ -352,6 +359,8 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 		sym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindObject,
+			Detail:       "device",
+			Doc:          cleanCommentGroup(n.Doc()),
 			URI:          c.fileSymbols.URI,
 			NameRange:    toProtoRange(c.src, n.Name().Span()),
 			FullRange:    toProtoRange(c.src, n.Span()),
@@ -382,15 +391,18 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 		if ok {
 			nameRange = toProtoRange(c.src, n.Name().Span())
 		}
+		tmpls := identNames(n.Templates())
 		sym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindTemplate,
+			Detail:       formatTemplateDetail(tmpls),
+			Doc:          cleanCommentGroup(n.Doc()),
 			URI:          c.fileSymbols.URI,
 			NameRange:    nameRange,
 			FullRange:    toProtoRange(c.src, n.Span()),
 			Parent:       c.currentObj,
 			Children:     make(map[string]*Symbol),
-			Templates:    identNames(n.Templates()),
+			Templates:    tmpls,
 			IsDefinition: true,
 		}
 		if ok {
@@ -436,9 +448,14 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 			nameRange = toProtoRange(c.src, n.Name().Span())
 		}
 		sym := &Symbol{
-			Name:         name,
-			Kind:         SymbolKindObject,
-			ObjectKind:   n.ObjectKind(),
+			Name:       name,
+			Kind:       SymbolKindObject,
+			ObjectKind: n.ObjectKind(),
+			Detail:     formatObjectDetail(c.src, n),
+			Doc: combineSymbolDoc(
+				n.Doc(),
+				extractObjectDescText(n.Desc()),
+			),
 			URI:          c.fileSymbols.URI,
 			NameRange:    nameRange,
 			FullRange:    toProtoRange(c.src, n.Span()),
@@ -497,6 +514,8 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 		hookSym := &Symbol{
 			Name:       name,
 			Kind:       SymbolKindHook,
+			Detail:     formatHookDetail(n.Params()),
+			Doc:        cleanCommentGroup(n.Doc()),
 			URI:        c.fileSymbols.URI,
 			NameRange:  toProtoRange(c.src, n.Name().Span()),
 			FullRange:  toProtoRange(c.src, n.Span()),
@@ -528,6 +547,8 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 		paramSym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindParam,
+			Detail:       formatParamDetail(n),
+			Doc:          cleanCommentGroup(n.Doc()),
 			URI:          c.fileSymbols.URI,
 			NameRange:    toProtoRange(c.src, n.Name().Span()),
 			FullRange:    toProtoRange(c.src, n.Span()),
@@ -551,6 +572,8 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 		constSym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindConstant,
+			Detail:       "constant",
+			Doc:          cleanCommentGroup(n.Doc()),
 			URI:          c.fileSymbols.URI,
 			NameRange:    toProtoRange(c.src, n.Name().Span()),
 			FullRange:    toProtoRange(c.src, n.Span()),
@@ -582,6 +605,8 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 		logSym := &Symbol{
 			Name:         name,
 			Kind:         SymbolKindLogGroup,
+			Detail:       "loggroup",
+			Doc:          cleanCommentGroup(n.Doc()),
 			URI:          c.fileSymbols.URI,
 			NameRange:    toProtoRange(c.src, n.Name().Span()),
 			FullRange:    toProtoRange(c.src, n.Span()),
@@ -597,6 +622,7 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 					sym := &Symbol{
 						Name:         name,
 						Kind:         SymbolKindStruct,
+						Detail:       dmlast.FormatType(n),
 						URI:          c.fileSymbols.URI,
 						NameRange:    toProtoRange(c.src, n.Tag().Span()),
 						FullRange:    toProtoRange(c.src, n.Span()),
@@ -611,6 +637,7 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 					sym := &Symbol{
 						Name:         name,
 						Kind:         SymbolKindStruct,
+						Detail:       dmlast.FormatType(n),
 						URI:          c.fileSymbols.URI,
 						NameRange:    toProtoRange(c.src, n.Tag().Span()),
 						FullRange:    toProtoRange(c.src, n.Span()),
@@ -632,6 +659,7 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 				sym := &Symbol{
 					Name:         name,
 					Kind:         SymbolKindVariable,
+					Detail:       "array index",
 					URI:          c.fileSymbols.URI,
 					NameRange:    r,
 					FullRange:    r,
@@ -674,14 +702,29 @@ func (c *symbolCollector) enter(node dmlast.Node) bool {
 			scope := c.pushBlockScope(n.ScopeSpan())
 			c.pushedScopes[n] = true
 			if name, ok := validIdentName(n.Var()); ok {
+				eachTmpl := eachTemplateFromIter(n.Iter())
+				detail := "each"
+				if eachTmpl != "" {
+					detail = "each " + eachTmpl
+				}
+				varRange := toProtoRange(c.src, n.Var().Span())
+				fullRange := varRange
+				if n.Iter() != nil && n.Iter().Span().IsValid() {
+					iterRange := toProtoRange(c.src, n.Iter().Span())
+					fullRange = protocol.Range{
+						Start: toProtoRange(c.src, n.Span()).Start,
+						End:   iterRange.End,
+					}
+				}
 				sym := &Symbol{
 					Name:         name,
 					Kind:         SymbolKindVariable,
+					Detail:       detail,
 					URI:          c.fileSymbols.URI,
-					NameRange:    toProtoRange(c.src, n.Var().Span()),
-					FullRange:    toProtoRange(c.src, n.Span()),
+					NameRange:    varRange,
+					FullRange:    fullRange,
 					Parent:       c.currentScope.Parent.Owner,
-					EachTemplate: eachTemplateFromIter(n.Iter()),
+					EachTemplate: eachTmpl,
 					IsDefinition: true,
 				}
 				c.registerInScope(scope, name, sym)
@@ -759,12 +802,17 @@ func (c *symbolCollector) enterMethod(n dmlast.MethodDecl) bool {
 		nameRange = toProtoRange(c.src, n.Name().Span())
 	}
 
+	methodDetail := formatMethodDetail(n)
+	methodDoc := cleanCommentGroup(n.Doc())
+
 	if n.Body() == nil {
 		var sym *Symbol
 		if hasName {
 			sym = &Symbol{
 				Name:      name,
 				Kind:      SymbolKindMethod,
+				Detail:    methodDetail,
+				Doc:       methodDoc,
 				URI:       c.fileSymbols.URI,
 				NameRange: nameRange,
 				FullRange: toProtoRange(c.src, n.Span()),
@@ -793,6 +841,8 @@ func (c *symbolCollector) enterMethod(n dmlast.MethodDecl) bool {
 	sym := &Symbol{
 		Name:         name,
 		Kind:         SymbolKindMethod,
+		Detail:       methodDetail,
+		Doc:          methodDoc,
 		URI:          c.fileSymbols.URI,
 		NameRange:    nameRange,
 		FullRange:    toProtoRange(c.src, n.Span()),
@@ -838,15 +888,19 @@ func (c *symbolCollector) enterVarDecl(n dmlast.VarDecl) {
 		return
 	}
 	kind := SymbolKindVariable
+	storageName := ""
 	isStatic := false
 	switch n.Storage() {
 	case dmlast.StorageSession:
 		kind = SymbolKindSession
+		storageName = "session"
 		isStatic = true
 	case dmlast.StorageSaved:
 		kind = SymbolKindSaved
+		storageName = "saved"
 		isStatic = true
 	case dmlast.StorageStatic:
+		storageName = "static"
 		isStatic = true
 	}
 
@@ -862,6 +916,7 @@ func (c *symbolCollector) enterVarDecl(n dmlast.VarDecl) {
 	}
 
 	fullRange := toProtoRange(c.src, n.Span())
+	docText := cleanCommentGroup(n.Doc())
 	isDef := n.Init() != nil
 	for _, fv := range n.Vars() {
 		if fv == nil {
@@ -874,6 +929,8 @@ func (c *symbolCollector) enterVarDecl(n dmlast.VarDecl) {
 		sym := &Symbol{
 			Name:         name,
 			Kind:         kind,
+			Detail:       formatVarDetail(storageName, fv),
+			Doc:          docText,
 			URI:          c.fileSymbols.URI,
 			NameRange:    toProtoRange(c.src, fv.Name().Span()),
 			FullRange:    fullRange,
@@ -912,6 +969,8 @@ func (c *symbolCollector) enterTypedef(n dmlast.TypedefDecl) {
 	sym := &Symbol{
 		Name:         name,
 		Kind:         kind,
+		Detail:       formatVarDetail("typedef", fv),
+		Doc:          cleanCommentGroup(n.Doc()),
 		URI:          c.fileSymbols.URI,
 		NameRange:    toProtoRange(c.src, fv.Name().Span()),
 		FullRange:    toProtoRange(c.src, n.Span()),
@@ -947,6 +1006,8 @@ func (c *symbolCollector) enterExtern(n dmlast.ExternDecl) {
 	sym := &Symbol{
 		Name:      name,
 		Kind:      kind,
+		Detail:    formatExternDetail(n),
+		Doc:       cleanCommentGroup(n.Doc()),
 		URI:       c.fileSymbols.URI,
 		NameRange: toProtoRange(c.src, fv.Name().Span()),
 		FullRange: toProtoRange(c.src, n.Span()),
