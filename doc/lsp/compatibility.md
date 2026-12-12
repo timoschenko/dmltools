@@ -41,6 +41,7 @@ their specific limitations, and unsupported LSP commands.
 | `textDocument/implementation` | Client -> Server | Request | Supported (with limitations) | Resolves transitive template implementers, member overrides, and `implement` blocks. |
 | `textDocument/references` | Client -> Server | Request | Supported (with limitations) | Finds all workspace/file references and template member families. |
 | `textDocument/documentSymbol` | Client -> Server | Request | Supported (with limitations) | Computes hierarchical document symbol tree for outline and breadcrumbs. |
+| `textDocument/completion` | Client -> Server | Request | Supported (with limitations) | Provides context-aware DML 1.4 autocomplete with eager signatures and documentation. |
 | `textDocument/semanticTokens/full` | Client -> Server | Request | Supported (with limitations) | Computes semantic highlighting tokens for an entire document. |
 | `textDocument/semanticTokens/range` | Client -> Server | Request | Supported (with limitations) | Computes semantic highlighting tokens overlapping a requested range. |
 | `textDocument/formatting` | Client -> Server | Request | Supported (with limitations) | Formats an entire DML 1.4 document when `dmlsp.format.enable` is `true`. |
@@ -61,6 +62,7 @@ their specific limitations, and unsupported LSP commands.
     - `implementationProvider`: `true`
     - `referencesProvider`: `true`
     - `documentSymbolProvider`: `true`
+    - `completionProvider`: `{ triggerCharacters: [".", ">", "\"", "/"] }`
     - `documentFormattingProvider`: `true` *(when the client does not advertise `textDocument.formatting.dynamicRegistration`; omitted when dynamic registration is supported)*
     - `semanticTokensProvider`: `{ legend: { tokenTypes: [...], tokenModifiers: [...] }, full: true, range: true }`
   - **Limitations**:
@@ -157,6 +159,14 @@ their specific limitations, and unsupported LSP commands.
     - **DML 1.2 Fallback**: Files with a `dml 1.2;` header return an empty symbol list (`[]`).
     - **Files with Syntax Errors**: When a buffer contains syntax errors, symbol extraction performs a best-effort traversal of the partial AST, returning symbols up to the unparseable region.
 
+- **`textDocument/completion`** *(Request, Client -> Server)*
+  - **Behavior**: Returns a `CompletionList` (`isIncomplete: false`) with plain-text single-line `TextEdit` items, eager `detail` signatures/types, and cleaned `plaintext` `documentation` from doc comments and inline object descriptions. Handles member chains (`.` and `->`), template references, `import` paths, designated struct/layout initializers, `param`/`method`/object overrides, `implement` interfaces, `log` kinds/groups, `bitorder`/`provisional`, types, scoped symbols, `-D` defines, and context-valid DML 1.4 keywords across direct/transitive imports and compilation-unit siblings.
+  - **Limitations**:
+    - **No `completionItem/resolve`**: All `detail` and `documentation` fields are populated eagerly in `textDocument/completion`; `completionItem/resolve` remains unsupported.
+    - **Plain-Text Only**: Completion items use `InsertTextFormat.PlainText` without snippet tabstops or automatic parenthesis insertion.
+    - **DML 1.2 & Embedded C Blocks**: Files declaring `dml 1.2;`, comments, `%{ ... %}` C blocks, character literals, and non-import string literals return an empty item list.
+    - **Compile-Time `#if` Branches**: Configured `-D` defines are suggested in expression contexts, but `#if` / `#else` branches are not conditionally pruned when collecting completion candidates.
+
 - **`textDocument/semanticTokens/full`** & **`textDocument/semanticTokens/range`** *(Requests, Client -> Server)*
   - **Behavior**: Returns UTF-16 delta-encoded `SemanticTokens` for the full document or overlapping `Range` using a hybrid lexer-baseline and local AST/symbol pass (`18` token types, `6` token modifiers). Multi-line comments are split per line with trailing horizontal whitespace stripped.
   - **Limitations**:
@@ -192,8 +202,7 @@ Any LSP 3.17 request or notification not listed in Section 2 is **unsupported** 
 | Method | Direction | Notes |
 | :--- | :--- | :--- |
 | `textDocument/hover` | Client -> Server | Unsupported (no hover documentation or type tooltips). |
-| `textDocument/completion` | Client -> Server | Unsupported (no autocomplete suggestions). |
-| `completionItem/resolve` | Client -> Server | Unsupported. |
+| `completionItem/resolve` | Client -> Server | Unsupported (`detail` and `documentation` are returned eagerly in `textDocument/completion`). |
 | `textDocument/signatureHelp` | Client -> Server | Unsupported (no parameter hints while typing method calls). |
 | `textDocument/inlayHint` | Client -> Server | Unsupported. |
 | `inlayHint/resolve` | Client -> Server | Unsupported. |
