@@ -9,7 +9,7 @@ This document describes how to build, generate parser code, and run tests for `d
 ## Dependencies
 
 ### Required
-- **Go**: Version 1.23 or newer ([go.dev/doc/install](https://go.dev/doc/install))
+- **Go**: Version 1.27 or newer ([go.dev/doc/install](https://go.dev/doc/install))
 - **GNU Make**: Build automation
 
 ### For Code Generation (`make generate` / `dmlex`)
