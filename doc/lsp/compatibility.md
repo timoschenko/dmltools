@@ -30,11 +30,12 @@ their specific limitations, and unsupported LSP commands.
 | `client/registerCapability` | Server -> Client | Request | Supported | Dynamically registers `textDocument/formatting` when `dmlsp.format.enable` is `true` and the client supports dynamic registration. |
 | `client/unregisterCapability` | Server -> Client | Request | Supported | Dynamically unregisters `textDocument/formatting` when `dmlsp.format.enable` becomes `false`. |
 | `window/showMessage` | Server -> Client | Notification | Supported | Reports invalid `"dmlsp"` configuration payloads (`MessageType.Error`). |
-| `textDocument/didOpen` | Client -> Server | Notification | Supported | Registers in-memory buffer and runs immediate diagnostics. |
-| `textDocument/didChange` | Client -> Server | Notification | Supported (with limitations) | Applies incremental or full edits and schedules debounced diagnostics. |
-| `textDocument/didSave` | Client -> Server | Notification | Supported (with limitations) | Updates buffer if text is provided and runs immediate diagnostics. |
-| `textDocument/didClose` | Client -> Server | Notification | Supported (with limitations) | Clears diagnostics for the file and drops the in-memory buffer. |
-| `textDocument/publishDiagnostics` | Server -> Client | Notification | Supported (with limitations) | Pushes syntax errors and DML 1.2 `EUNIMPL` warnings. |
+| `textDocument/didOpen` | Client -> Server | Notification | Supported | Registers in-memory buffer and runs immediate push diagnostics (for non-pull clients). |
+| `textDocument/didChange` | Client -> Server | Notification | Supported (with limitations) | Applies incremental or full edits and schedules debounced push diagnostics (for non-pull clients). |
+| `textDocument/didSave` | Client -> Server | Notification | Supported (with limitations) | Updates buffer if text is provided and runs immediate push diagnostics (for non-pull clients). |
+| `textDocument/didClose` | Client -> Server | Notification | Supported (with limitations) | Clears push diagnostics (for non-pull clients) and drops the in-memory buffer. |
+| `textDocument/diagnostic` | Client -> Server | Request | Supported (with limitations) | Pulls syntax errors and DML 1.2 `EUNIMPL` warnings (`full` or `unchanged` via `resultId`). |
+| `textDocument/publishDiagnostics` | Server -> Client | Notification | Supported (with limitations) | Pushes syntax errors and DML 1.2 `EUNIMPL` warnings when the client does not advertise `textDocument.diagnostic`. |
 | `textDocument/declaration` | Client -> Server | Request | Supported (with limitations) | Resolves root-most abstract/default declarations and forward/extern declarations. |
 | `textDocument/definition` | Client -> Server | Request | Supported (with limitations) | Resolves symbols, hierarchies, composite fields, templates, `in each`, and `import` paths. |
 | `textDocument/typeDefinition` | Client -> Server | Request | Supported (with limitations) | Resolves explicit types, `sequence(T)`, `typeof`, and object-applied templates. |
@@ -65,6 +66,7 @@ their specific limitations, and unsupported LSP commands.
     - `completionProvider`: `{ triggerCharacters: [".", ">", "\"", "/"] }`
     - `documentFormattingProvider`: `true` *(when the client does not advertise `textDocument.formatting.dynamicRegistration`; omitted when dynamic registration is supported)*
     - `semanticTokensProvider`: `{ legend: { tokenTypes: [...], tokenModifiers: [...] }, full: true, range: true }`
+    - `diagnosticProvider`: `{ interFileDependencies: false, workspaceDiagnostics: false }`
   - **Limitations**:
     - **Single Workspace Root**: Only `workspaceFolders[0].uri` (or `rootUri` if `workspaceFolders` is empty) is used as the workspace root for `import` path lookup. Additional folders in multi-root workspaces are ignored.
     - **Single Initialization**: Calling `initialize` more than once returns an `already initialized` error.
@@ -90,27 +92,34 @@ their specific limitations, and unsupported LSP commands.
 #### Document Synchronization
 
 - **`textDocument/didOpen`** *(Notification, Client -> Server)*
-  - **Behavior**: Stores the opened document content in the server's in-memory overlay (taking precedence over the on-disk file) and immediately publishes syntax diagnostics.
+  - **Behavior**: Stores the opened document content in the server's in-memory overlay (taking precedence over the on-disk file) and immediately publishes syntax diagnostics unless the client advertised `capabilities.textDocument.diagnostic`.
   - **Limitations**: None.
 
 - **`textDocument/didChange`** *(Notification, Client -> Server)*
-  - **Behavior**: Supports both incremental range-based edits (`range` + `text`) and full-document replacements (`text`). Invalidates stale cached state for the modified file and schedules syntax diagnostics after a **150 ms** debounce delay.
+  - **Behavior**: Supports both incremental range-based edits (`range` + `text`) and full-document replacements (`text`). Invalidates stale cached state for the modified file and schedules syntax diagnostics after a **150 ms** debounce delay unless the client advertised `capabilities.textDocument.diagnostic`.
   - **Limitations**: The 150 ms debounce interval is fixed and cannot be customized via client settings.
 
 - **`textDocument/didSave`** *(Notification, Client -> Server)*
-  - **Behavior**: Cancels any pending diagnostic debounce timer, refreshes the in-memory buffer if `params.text` is included in the notification, and immediately publishes diagnostics.
+  - **Behavior**: Cancels any pending diagnostic debounce timer, refreshes the in-memory buffer if `params.text` is included in the notification, and immediately publishes diagnostics unless the client advertised `capabilities.textDocument.diagnostic`.
   - **Limitations**: Does not instruct the client to always include full text on save (`save.includeText` is omitted).
 
 - **`textDocument/didClose`** *(Notification, Client -> Server)*
-  - **Behavior**: Cancels any pending diagnostic debounce timer, publishes an empty diagnostics list (`[]`) to clear editor markers for the document, and removes the file from the in-memory overlay so subsequent cross-file lookups read from disk.
-  - **Limitations**: Because diagnostics are cleared on close, syntax errors in closed files do not persist in workspace-wide Problems panels.
+  - **Behavior**: Cancels any pending diagnostic debounce timer, publishes an empty diagnostics list (`[]`) to clear editor markers when using push diagnostics, and removes the file from the in-memory overlay so subsequent cross-file lookups and pull diagnostic requests read from disk.
+  - **Limitations**: Because push diagnostics are cleared on close, syntax errors in closed files do not persist in push-only Problems panels (though `textDocument/diagnostic` can still query unopened files on disk).
 
 ---
 
 #### Diagnostics
 
+- **`textDocument/diagnostic`** *(Request, Client -> Server)*
+  - **Behavior**: Serves pull-based diagnostics on demand for open editor buffers and unopened on-disk `.dml` files, returning parser and lexical errors (`Severity: Error`, `Source: "dml"`) and DML version compatibility warnings (`Severity: Warning`, `Code: "EUNIMPL"`, `Source: "dml"`). Returns a `RelatedFullDocumentDiagnosticReport` (`kind: "full"`) containing a content-hash `resultId` and `items`, or a `RelatedUnchangedDocumentDiagnosticReport` (`kind: "unchanged"`) when `params.previousResultId` matches the current document hash.
+  - **Limitations**:
+    - **Syntax Only & DML 1.4 Target**: Same syntax-only, `dml 1.2;` `EUNIMPL`, no import validation, and opaque C block limitations as `textDocument/publishDiagnostics`.
+    - **No Related Documents or Workspace Pulls**: `relatedDocuments` is omitted (`interFileDependencies: false`) and `workspace/diagnostic` is unsupported (`workspaceDiagnostics: false`).
+    - **Unopened Missing Files**: Requesting diagnostics for an unopened path that does not exist on disk returns an error.
+
 - **`textDocument/publishDiagnostics`** *(Notification, Server -> Client)*
-  - **Behavior**: Pushes parser and lexical errors (`Severity: Error`, `Source: "dml"`) and DML version compatibility warnings (`Severity: Warning`, `Code: "EUNIMPL"`, `Source: "dml"` for non-1.4 version headers such as `dml 1.2;`).
+  - **Behavior**: Pushes parser and lexical errors (`Severity: Error`, `Source: "dml"`) and DML version compatibility warnings (`Severity: Warning`, `Code: "EUNIMPL"`, `Source: "dml"` for non-1.4 version headers such as `dml 1.2;`). Automatically suppressed when the client advertises `capabilities.textDocument.diagnostic` during `initialize` to prevent duplicate diagnostics in pull-capable editors.
   - **Limitations**:
     - **Syntax Only**: Reports grammar and lexical errors only; does not perform semantic analysis (such as type checking, undeclared symbol detection, or duplicate definition checks).
     - **DML 1.4 Target**: Files starting with `dml 1.2;` emit an `EUNIMPL` warning and skip further parsing of the file body.
@@ -256,8 +265,7 @@ Any LSP 3.17 request or notification not listed in Section 2 is **unsupported** 
 
 | Method | Direction | Notes |
 | :--- | :--- | :--- |
-| `textDocument/diagnostic` | Client -> Server | Unsupported (`dmlsp` uses push-based `textDocument/publishDiagnostics`). |
-| `workspace/diagnostic` | Client -> Server | Unsupported. |
+| `workspace/diagnostic` | Client -> Server | Unsupported (`workspaceDiagnostics: false`; use per-document `textDocument/diagnostic`). |
 
 ### Document Sync (Will-Save)
 

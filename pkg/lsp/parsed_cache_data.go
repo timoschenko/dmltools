@@ -18,6 +18,7 @@ const (
 	artifactSymbols
 	artifactSemanticSpans
 	artifactDocSymbols
+	artifactDiagnostics
 )
 
 type parsedCacheData struct {
@@ -27,6 +28,7 @@ type parsedCacheData struct {
 	symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
+	diagnostics   []protocol.Diagnostic
 }
 
 func hasAllArtifacts(d parsedCacheData, want cacheArtifacts) bool {
@@ -45,6 +47,9 @@ func hasAllArtifacts(d parsedCacheData, want cacheArtifacts) bool {
 	if want&artifactDocSymbols != 0 && d.docSymbols == nil {
 		return false
 	}
+	if want&artifactDiagnostics != 0 && d.diagnostics == nil {
+		return false
+	}
 	return true
 }
 
@@ -59,6 +64,7 @@ func computeMissingArtifacts(
 		d.symbols = nil
 		d.semanticSpans = nil
 		d.docSymbols = nil
+		d.diagnostics = nil
 	}
 	if want&(artifactSymbols|artifactSemanticSpans) != 0 && d.symbols == nil {
 		d.symbols = ExtractFileSymbols(docURI, d.ast)
@@ -72,6 +78,9 @@ func computeMissingArtifacts(
 	if want&artifactDocSymbols != 0 && d.docSymbols == nil {
 		d.docSymbols = ExtractDocumentSymbols(d.ast)
 	}
+	if want&artifactDiagnostics != 0 && d.diagnostics == nil {
+		d.diagnostics = extractDiagnostics(d.ast)
+	}
 }
 
 func dataFromOverlay(entry *FileEntry) parsedCacheData {
@@ -82,6 +91,7 @@ func dataFromOverlay(entry *FileEntry) parsedCacheData {
 		symbols:       entry.Symbols,
 		semanticSpans: entry.semanticSpans,
 		docSymbols:    entry.docSymbols,
+		diagnostics:   entry.diagnostics,
 	}
 }
 
@@ -100,6 +110,9 @@ func mergeOverlayData(cur *FileEntry, src parsedCacheData) parsedCacheData {
 	}
 	if cur.docSymbols == nil && src.docSymbols != nil {
 		cur.docSymbols = src.docSymbols
+	}
+	if cur.diagnostics == nil && src.diagnostics != nil {
+		cur.diagnostics = src.diagnostics
 	}
 	return dataFromOverlay(cur)
 }

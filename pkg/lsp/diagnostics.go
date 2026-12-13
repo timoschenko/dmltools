@@ -4,7 +4,11 @@
 package lsp
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/timoschenko/dmltools/pkg/dmlast"
+	"github.com/timoschenko/dmltools/pkg/fs/stream"
 	"go.lsp.dev/protocol"
 )
 
@@ -16,8 +20,12 @@ func Diagnose(content string) ([]protocol.Diagnostic, dmlast.File) {
 
 func diagnoseFile(name, content string) ([]protocol.Diagnostic, dmlast.File) {
 	file := dmlast.ParseString(name, content, dmlast.ParseFull)
+	return extractDiagnostics(file), file
+}
+
+func extractDiagnostics(file dmlast.File) []protocol.Diagnostic {
 	if file == nil || len(file.Diagnostics()) == 0 {
-		return []protocol.Diagnostic{}, file
+		return []protocol.Diagnostic{}
 	}
 
 	diags := make([]protocol.Diagnostic, 0, len(file.Diagnostics()))
@@ -62,7 +70,45 @@ func diagnoseFile(name, content string) ([]protocol.Diagnostic, dmlast.File) {
 		})
 	}
 
-	return diags, file
+	return diags
+}
+
+func formatDiagnosticResultID(h stream.Hash) string {
+	return fmt.Sprintf("%016x:%016x:%016x", h.FNV64, h.Size, h.CRC64)
+}
+
+// ComputeDocumentDiagnostics computes an LSP pull diagnostic report
+// ("full" or "unchanged") for the document identified by uriStr.
+func ComputeDocumentDiagnostics(
+	ctx context.Context,
+	fsCache *FsCache,
+	uriStr string,
+	previousResultID string,
+) (protocol.DocumentDiagnosticReport, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	resultID, diags, unchanged, err := fsCache.getOrComputeDiagnostics(
+		uriStr,
+		previousResultID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if unchanged {
+		var rep protocol.RelatedUnchangedDocumentDiagnosticReport
+		rep.Kind = string(protocol.DocumentDiagnosticReportKindUnchanged)
+		rep.ResultID = resultID
+		return &rep, nil
+	}
+	var rep protocol.RelatedFullDocumentDiagnosticReport
+	rep.Kind = string(protocol.DocumentDiagnosticReportKindFull)
+	rep.ResultID = &resultID
+	rep.Items = diags
+	return &rep, nil
 }
 
 func fallbackDiagRange(

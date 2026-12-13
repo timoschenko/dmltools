@@ -82,7 +82,11 @@ type diagHarness struct {
 	done      chan error
 }
 
-func setupDiagHarness(t *testing.T, debounce time.Duration) *diagHarness {
+func setupDiagHarness(
+	t *testing.T,
+	debounce time.Duration,
+	opts ...lsp.Option,
+) *diagHarness {
 	t.Helper()
 
 	clientPipe, serverPipe := net.Pipe()
@@ -97,10 +101,14 @@ func setupDiagHarness(t *testing.T, debounce time.Duration) *diagHarness {
 			&slog.HandlerOptions{Level: slog.LevelDebug},
 		),
 	)
-	server := lsp.NewServer(
-		lsp.WithLogger(logger),
-		lsp.WithDiagnosticsDebounce(debounce),
+	allOpts := append(
+		[]lsp.Option{
+			lsp.WithLogger(logger),
+			lsp.WithDiagnosticsDebounce(debounce),
+		},
+		opts...,
 	)
+	server := lsp.NewServer(allOpts...)
 
 	serverStream := jsonrpc2.NewStream(serverPipe)
 	clientStream := jsonrpc2.NewStream(clientPipe)
@@ -525,6 +533,97 @@ func TestDiagnostics_NoPublishAfterDidClose(t *testing.T) {
 		string(testURI),
 	); len(diags) != 0 {
 		t.Fatalf("expected cleared diagnostics after DidClose, got %+v", diags)
+	}
+
+	_ = h.client.Shutdown(ctx)
+	_ = h.client.Exit(ctx)
+	_ = <-h.done
+}
+
+func TestDiagnostics_PublishDoesNotFallbackToDiskAfterClose(t *testing.T) {
+	cfs := newCountingReadFS()
+	h := setupDiagHarness(
+		t,
+		15*time.Millisecond,
+		lsp.WithFsCache(lsp.NewFsCache(lsp.WithBaseFS(cfs))),
+	)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	tmpDir := t.TempDir()
+	diskPath := filepath.Join(tmpDir, "disk_no_fallback.dml")
+	if err := os.WriteFile(
+		diskPath,
+		[]byte("dml 1.4;\ndevice;\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+	testURI := uri.File(diskPath)
+
+	initParams := &protocol.InitializeParams{
+		WorkspaceFolders: protocol.NewNullable([]protocol.WorkspaceFolder{
+			{URI: uri.File(tmpDir), Name: "tmp"},
+		}),
+	}
+	if _, err := h.client.Initialize(ctx, initParams); err != nil {
+		t.Fatalf("Initialize failed: %v", err)
+	}
+
+	if err := h.client.DidOpen(ctx, &protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{
+			URI:     testURI,
+			Version: 1,
+			Text:    "dml 1.4;\ndevice ok;\n",
+		},
+	}); err != nil {
+		t.Fatalf("DidOpen failed: %v", err)
+	}
+	waitFor(t, 2*time.Second, func() bool {
+		return h.collector.getPublishCount(string(testURI)) == 1
+	})
+
+	if err := h.client.DidChange(ctx, &protocol.DidChangeTextDocumentParams{
+		TextDocument: protocol.VersionedTextDocumentIdentifier{
+			TextDocumentIdentifier: protocol.TextDocumentIdentifier{
+				URI: testURI,
+			},
+			Version: 2,
+		},
+		ContentChanges: []protocol.TextDocumentContentChangeEvent{
+			&protocol.TextDocumentContentChangeWholeDocument{
+				Text: "dml 1.4;\ndevice;\n",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("DidChange failed: %v", err)
+	}
+
+	if err := h.client.DidClose(ctx, &protocol.DidCloseTextDocumentParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+	}); err != nil {
+		t.Fatalf("DidClose failed: %v", err)
+	}
+
+	waitFor(t, 2*time.Second, func() bool {
+		return h.collector.getPublishCount(string(testURI)) == 2
+	})
+
+	time.Sleep(50 * time.Millisecond)
+
+	if count := h.collector.getPublishCount(string(testURI)); count != 2 {
+		t.Fatalf("expected 2 publishes total, got %d", count)
+	}
+	if diags, _ := h.collector.getDiagnostics(
+		string(testURI),
+	); len(diags) != 0 {
+		t.Fatalf("expected cleared diagnostics after DidClose, got %+v", diags)
+	}
+	if reads := cfs.readCount(diskPath); reads != 0 {
+		t.Fatalf(
+			"expected push publishDiagnostics not to read disk after close, got %d reads",
+			reads,
+		)
 	}
 
 	_ = h.client.Shutdown(ctx)

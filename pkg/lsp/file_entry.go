@@ -26,6 +26,7 @@ type FileEntry struct {
 	Symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
+	diagnostics   []protocol.Diagnostic
 	modTime       time.Time
 	lineOffsets   []int
 }
@@ -160,4 +161,5 @@ func (e *FileEntry) SetContent(newContent string) {
 	e.Symbols = nil
 	e.semanticSpans = nil
 	e.docSymbols = nil
+	e.diagnostics = nil
 }

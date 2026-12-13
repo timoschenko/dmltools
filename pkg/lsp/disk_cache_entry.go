@@ -17,6 +17,7 @@ type diskCacheEntry struct {
 	symbols       *FileSymbols
 	semanticSpans []semanticSpan
 	docSymbols    []protocol.DocumentSymbol
+	diagnostics   []protocol.Diagnostic
 }
 
 func dataFromDisk(entry diskCacheEntry) parsedCacheData {
@@ -27,6 +28,7 @@ func dataFromDisk(entry diskCacheEntry) parsedCacheData {
 		symbols:       entry.symbols,
 		semanticSpans: entry.semanticSpans,
 		docSymbols:    entry.docSymbols,
+		diagnostics:   entry.diagnostics,
 	}
 }
 
@@ -51,6 +53,9 @@ func mergeDiskEntry(
 	}
 	if cur.docSymbols == nil && src.docSymbols != nil {
 		cur.docSymbols = src.docSymbols
+	}
+	if cur.diagnostics == nil && src.diagnostics != nil {
+		cur.diagnostics = src.diagnostics
 	}
 	return dataFromDisk(*cur)
 }
