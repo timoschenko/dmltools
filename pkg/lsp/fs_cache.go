@@ -347,6 +347,7 @@ func (c *FsCache) SetAST(pathOrURI string, tree dmlast.File) error {
 	entry.Symbols = nil
 	entry.semanticSpans = nil
 	entry.docSymbols = nil
+	entry.diagnostics = nil
 	return nil
 }
 
@@ -375,6 +376,7 @@ func (c *FsCache) SetASTIfMatch(
 	entry.Symbols = nil
 	entry.semanticSpans = nil
 	entry.docSymbols = nil
+	entry.diagnostics = nil
 	return true
 }
 
@@ -527,6 +529,15 @@ func (c *FsCache) loadCachedArtifacts(
 		return parsedCacheData{}, err
 	}
 	buf := stream.NewHashedBufferFromString(canonical, string(rawBytes))
+	return c.loadDiskArtifacts(canonical, docURI, buf, want), nil
+}
+
+func (c *FsCache) loadDiskArtifacts(
+	canonical string,
+	docURI uri.URI,
+	buf *stream.HashedBuffer,
+	want cacheArtifacts,
+) parsedCacheData {
 	hash := buf.Hash()
 
 	data := parsedCacheData{buf: buf}
@@ -539,12 +550,12 @@ func (c *FsCache) loadCachedArtifacts(
 			data.buf = buf
 		}
 		if hasAllArtifacts(data, want) {
-			return data, nil
+			return data
 		}
 	}
 
 	computeMissingArtifacts(&data, docURI, want)
-	return c.commitDiskArtifacts(canonical, docURI, hash, want, data), nil
+	return c.commitDiskArtifacts(canonical, docURI, hash, want, data)
 }
 
 func (c *FsCache) commitOverlayArtifacts(
@@ -637,6 +648,7 @@ func (c *FsCache) commitDiskArtifacts(
 		symbols:       data.symbols,
 		semanticSpans: data.semanticSpans,
 		docSymbols:    data.docSymbols,
+		diagnostics:   data.diagnostics,
 	}
 	c.mu.Unlock()
 	return data
@@ -666,4 +678,112 @@ func (c *FsCache) getOrComputeDocumentSymbols(
 		return nil, err
 	}
 	return data.docSymbols, nil
+}
+
+func cloneDiagnostics(diags []protocol.Diagnostic) []protocol.Diagnostic {
+	cloned := slices.Clone(diags)
+	if cloned == nil {
+		return []protocol.Diagnostic{}
+	}
+	return cloned
+}
+
+func (c *FsCache) getOrComputeOverlayDiagnostics(
+	pathOrURI string,
+	expectedHash stream.Hash,
+) ([]protocol.Diagnostic, bool) {
+	canonical, err := CanonicalPath(pathOrURI)
+	if err != nil {
+		return nil, false
+	}
+	docURI := uri.File(canonical)
+
+	c.mu.RLock()
+	entry, inOverlay := c.overlay[canonical]
+	if !inOverlay || entry.Buffer == nil ||
+		entry.Buffer.Hash() != expectedHash {
+		c.mu.RUnlock()
+		return nil, false
+	}
+	data := dataFromOverlay(entry)
+	c.mu.RUnlock()
+
+	if !hasAllArtifacts(data, artifactAST|artifactDiagnostics) {
+		computeMissingArtifacts(
+			&data,
+			docURI,
+			artifactAST|artifactDiagnostics,
+		)
+		data = c.commitOverlayArtifacts(
+			canonical,
+			docURI,
+			expectedHash,
+			artifactAST|artifactDiagnostics,
+			data,
+		)
+	}
+	if !c.HasOverlayWithHash(canonical, expectedHash) {
+		return nil, false
+	}
+	return cloneDiagnostics(data.diagnostics), true
+}
+
+func (c *FsCache) getOrComputeDiagnostics(
+	pathOrURI string,
+	previousResultID string,
+) (string, []protocol.Diagnostic, bool, error) {
+	canonical, err := CanonicalPath(pathOrURI)
+	if err != nil {
+		return "", nil, false, err
+	}
+	docURI := uri.File(canonical)
+
+	c.mu.RLock()
+	if entry, inOverlay := c.overlay[canonical]; inOverlay {
+		data := dataFromOverlay(entry)
+		content := entry.Content
+		c.mu.RUnlock()
+
+		if data.buf == nil {
+			data.buf = stream.NewHashedBufferFromString(canonical, content)
+		}
+		targetHash := data.buf.Hash()
+		resultID := formatDiagnosticResultID(targetHash)
+		if previousResultID != "" && resultID == previousResultID {
+			return resultID, nil, true, nil
+		}
+		if !hasAllArtifacts(data, artifactAST|artifactDiagnostics) {
+			computeMissingArtifacts(
+				&data,
+				docURI,
+				artifactAST|artifactDiagnostics,
+			)
+			data = c.commitOverlayArtifacts(
+				canonical,
+				docURI,
+				targetHash,
+				artifactAST|artifactDiagnostics,
+				data,
+			)
+		}
+		return resultID, cloneDiagnostics(data.diagnostics), false, nil
+	}
+	c.mu.RUnlock()
+
+	rawBytes, err := c.baseFS.ReadFile(canonical)
+	if err != nil {
+		return "", nil, false, err
+	}
+	buf := stream.NewHashedBufferFromString(canonical, string(rawBytes))
+	resultID := formatDiagnosticResultID(buf.Hash())
+	if previousResultID != "" && resultID == previousResultID {
+		return resultID, nil, true, nil
+	}
+	data := c.loadDiskArtifacts(
+		canonical,
+		docURI,
+		buf,
+		artifactAST|artifactDiagnostics,
+	)
+	return resultID, cloneDiagnostics(data.diagnostics), false, nil
 }

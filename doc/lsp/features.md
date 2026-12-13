@@ -7,10 +7,19 @@ and how they behave in day-to-day DML development.
 
 ## 1. Real-Time Syntax Diagnostics
 
-`dmlsp` validates DML source syntax automatically as you work
-and pushes diagnostics directly to your editor's Problems/Diagnostics view.
+`dmlsp` validates DML source syntax and delivers diagnostics to your editor's Problems/Diagnostics view using either LSP 3.17 **pull diagnostics** (`textDocument/diagnostic`) or **push diagnostics** (`textDocument/publishDiagnostics`), depending on client capabilities.
 
-### When Diagnostics Run
+### Pull Diagnostics (`textDocument/diagnostic`)
+
+When your editor advertises `capabilities.textDocument.diagnostic` during initialization (such as VS Code and Neovim 0.10+), `dmlsp` switches to pull mode and suppresses automatic `textDocument/publishDiagnostics` pushes to avoid duplicate markers:
+
+- **On-Demand & Unopened Files**: Serves diagnostics for both unsaved in-memory buffers and unopened `.dml` files on disk (automatically falling back to disk when a buffer is closed).
+- **Content-Hash `resultId` Caching**: Returns a `RelatedFullDocumentDiagnosticReport` (`kind: "full"`) with a deterministic content-hash `resultId`, or a `RelatedUnchangedDocumentDiagnosticReport` (`kind: "unchanged"`) when `previousResultId` matches the current document contents.
+- **Client-Controlled Debouncing & Cancellation**: Scheduling, debouncing, and request cancellation are handled natively by the editor client.
+
+### Push Diagnostics Fallback (`textDocument/publishDiagnostics`)
+
+For clients that do not advertise `capabilities.textDocument.diagnostic`, `dmlsp` pushes diagnostics automatically:
 
 | Editor Action | Behavior |
 | :--- | :--- |

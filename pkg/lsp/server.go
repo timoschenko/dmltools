@@ -31,6 +31,11 @@ var (
 	ErrNotInitialized     = errors.New("server not initialized")
 	ErrAlreadyInitialized = errors.New("server already initialized")
 	ErrServerShuttingDown = errors.New("server is shutting down")
+
+	errRequestFailed = jsonrpc2.NewError(
+		jsonrpc2.Code(protocol.LSPErrorCodesRequestFailed),
+		"request failed",
+	)
 )
 
 const formattingRegistrationID = "dmlsp-formatting"
@@ -55,6 +60,7 @@ type Server struct {
 	config                          *Config
 	clientSupportsConfig            bool
 	clientSupportsDynamicFormatting bool
+	clientSupportsPullDiagnostics   bool
 	initializedReceived             bool
 	formattingRegMu                 sync.Mutex
 	formattingRegistered            bool
@@ -241,6 +247,11 @@ func (s *Server) Initialize(
 		s.clientSupportsDynamicFormatting = true
 	}
 
+	if params.Capabilities.TextDocument != nil &&
+		params.Capabilities.TextDocument.Diagnostic != nil {
+		s.clientSupportsPullDiagnostics = true
+	}
+
 	if len(params.InitializationOptions) > 0 {
 		cfg, present, err := ParseSettings(
 			[]byte(params.InitializationOptions),
@@ -288,6 +299,10 @@ func (s *Server) Initialize(
 			Legend: SemanticTokensLegend(),
 			Full:   protocol.Boolean(true),
 			Range:  protocol.Boolean(true),
+		},
+		DiagnosticProvider: &protocol.DiagnosticOptions{
+			InterFileDependencies: false,
+			WorkspaceDiagnostics:  false,
 		},
 	}
 	if !s.clientSupportsDynamicFormatting {
@@ -565,6 +580,12 @@ func (s *Server) Exit(ctx context.Context) error {
 	return nil
 }
 
+func (s *Server) pullDiagnosticsEnabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.clientSupportsPullDiagnostics
+}
+
 func (s *Server) publishDiagnostics(
 	ctx context.Context,
 	uriStr string,
@@ -575,16 +596,12 @@ func (s *Server) publishDiagnostics(
 		return
 	}
 	targetHash := entry.Buffer.Hash()
-	if version == 0 && entry.Version != 0 {
+	if entry.Version != 0 {
 		version = entry.Version
 	}
 
-	diags, astFile := diagnoseFile(entry.Path, entry.Content)
-	if len(diags) == 0 && astFile != nil {
-		if !s.fsCache.SetASTIfMatch(uriStr, targetHash, astFile) {
-			return
-		}
-	} else if !s.fsCache.HasOverlayWithHash(uriStr, targetHash) {
+	diags, ok := s.fsCache.getOrComputeOverlayDiagnostics(uriStr, targetHash)
+	if !ok {
 		return
 	}
 
@@ -1016,6 +1033,44 @@ func (s *Server) Completion(
 	return res, nil
 }
 
+// Diagnostic handles the "textDocument/diagnostic" pull request from the client.
+func (s *Server) Diagnostic(
+	ctx context.Context,
+	params *protocol.DocumentDiagnosticParams,
+) (protocol.DocumentDiagnosticReport, error) {
+	uriStr := string(params.TextDocument.URI)
+	prevID := ""
+	if params.PreviousResultID != nil {
+		prevID = *params.PreviousResultID
+	}
+	s.logger.Debug("textDocument/diagnostic",
+		slog.String("uri", uriStr),
+		slog.String("previousResultId", prevID),
+	)
+
+	res, err := ComputeDocumentDiagnostics(ctx, s.fsCache, uriStr, prevID)
+	if err != nil {
+		if errors.Is(err, context.Canceled) ||
+			errors.Is(err, context.DeadlineExceeded) {
+			s.logger.Debug("diagnostic request canceled",
+				slog.String("uri", uriStr),
+				slog.Any("error", err),
+			)
+			return nil, fmt.Errorf("%w: %w", protocol.ErrRequestCancelled, err)
+		}
+		s.logger.Error("failed to compute document diagnostics",
+			slog.String("uri", uriStr),
+			slog.Any("error", err),
+		)
+		if _, ok := errors.AsType[*jsonrpc2.Error](err); !ok {
+			return nil, fmt.Errorf("%w: %w", errRequestFailed, err)
+		}
+		return nil, err
+	}
+
+	return res, nil
+}
+
 // DidOpen handles the "textDocument/didOpen" notification.
 func (s *Server) DidOpen(
 	ctx context.Context,
@@ -1036,7 +1091,9 @@ func (s *Server) DidOpen(
 		return err
 	}
 
-	s.publishDiagnostics(ctx, uriStr, params.TextDocument.Version)
+	if !s.pullDiagnosticsEnabled() {
+		s.publishDiagnostics(ctx, uriStr, params.TextDocument.Version)
+	}
 	return nil
 }
 
@@ -1065,7 +1122,9 @@ func (s *Server) DidChange(
 		}
 	}
 
-	s.scheduleDiagnostics(ctx, uriStr, version)
+	if !s.pullDiagnosticsEnabled() {
+		s.scheduleDiagnostics(ctx, uriStr, version)
+	}
 	return nil
 }
 
@@ -1096,7 +1155,9 @@ func (s *Server) DidSave(
 	}
 
 	s.cancelDiagnosticsTimer(uriStr)
-	s.publishDiagnostics(ctx, uriStr, version)
+	if !s.pullDiagnosticsEnabled() {
+		s.publishDiagnostics(ctx, uriStr, version)
+	}
 	return nil
 }
 
@@ -1109,7 +1170,9 @@ func (s *Server) DidClose(
 	s.logger.Debug("textDocument/didClose", slog.String("uri", uriStr))
 
 	s.cancelDiagnosticsTimer(uriStr)
-	s.clearDiagnostics(ctx, uriStr)
+	if !s.pullDiagnosticsEnabled() {
+		s.clearDiagnostics(ctx, uriStr)
+	}
 
 	return s.fsCache.Close(uriStr)
 }

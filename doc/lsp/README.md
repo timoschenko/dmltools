@@ -13,7 +13,7 @@ over **JSON-RPC 2.0** via standard I/O (`stdin`/`stdout`).
 
 ### Key Capabilities
 
-- **Real-Time Syntax Diagnostics**: Validates `.dml` files as you open, edit, and save them, reporting syntax errors and DML version warnings directly in your editor.
+- **Real-Time Syntax Diagnostics**: Validates `.dml` files via LSP 3.17 pull diagnostics (`textDocument/diagnostic`, with `resultId`/`unchanged` caching across open buffers and unopened on-disk files) and push fallback (`textDocument/publishDiagnostics` for non-pull clients), reporting syntax errors and DML version warnings directly in your editor.
 - **Code Completion**: Context-aware autocomplete (`textDocument/completion`) for member chains (`.` and `->`), templates (`is`, `in each`, `each`, `sequence`), `import` file paths, designated initializers (`{ .field = ... }`), `param`/`method`/object overrides, types, scoped symbols, `-D` defines, and DML 1.4 keywords, with eager signatures and doc-comment documentation.
 - **Code Navigation**: Navigates across symbols, types, implementations, references, and files:
   - **Go to Definition** (`textDocument/definition`): `import` statements, `template`s (and multi-level inheritance), device object hierarchies, dotted/arrow member chains (including `this`, `parent`, `dev`, `default()`, and composite `struct`/`union`/`layout`/`bitfields` fields), scoped `in each` members, methods, parameters, variables, constants, hooks, loggroups, typedefs, and externs (across direct imports and sibling-imported compilation units)
